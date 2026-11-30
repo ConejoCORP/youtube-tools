@@ -99,7 +99,20 @@ YouTube reconstruit ses rangées en permanence, et un bouton injecté part avec 
 - un **throttle à bord de fuite** : les mutations sont regroupées, mais la dernière n'est jamais perdue. Une version antérieure ignorait toute mutation survenue dans les 600 ms suivant une vérification aboutie — si YouTube reconstruisait la rangée pile dans cette fenêtre et que la page se taisait ensuite, aucune vérification ne se relançait et le bouton restait absent jusqu'à la navigation suivante ;
 - une **relance espacée** tant que le bouton est attendu mais absent, pour ne dépendre d'aucune mutation future.
 
-Le bouton de transcription s'insère par ailleurs en remontant du bloc J'aime jusqu'à l'enfant direct de la rangée : exiger que le bloc soit lui-même enfant direct le faisait partir en fin de rangée, hors du cadre du lecteur, dès que YouTube l'imbriquait d'un cran.
+### La bonne page
+
+Être dans le document ne suffit pas. YouTube garde les pages déjà visitées (accueil, recherche, playlist…), **cachées**, et prépare d'avance une page vidéo, cachée elle aussi, placée **après** elles. Or chaque vidéo d'une recherche, chaque commentaire et chaque panneau a son propre `#top-level-buttons-computed`. Le bouton de transcription cherchait sa rangée dans tout le document avec une liste de sélecteurs, et `querySelector('a, b, c')` rend le premier élément dans l'ordre du **document**, pas dans l'ordre des sélecteurs. Au premier clic d'un onglet, il se posait donc dans un résultat de recherche devenu invisible, et `keepMounted` le croyait en place. Il manquait exactement quand la page d'avant contenait au moins une de ces rangées : recherche et playlist oui, page Vidéos d'une chaîne non.
+
+Quatre protections :
+
+- `TV.pageVideo()` : la page vidéo **affichée** (`ytd-watch-flexy` sans `hidden`), ou `null`. `TV.racineVideo()` et `TV.chercher()` cherchent d'abord dedans. La transcription, le résumé, le classement et les commentaires passent par là, données comprises : les likes, la description à déplier ou le panneau pouvaient eux aussi venir de la page d'avant ;
+- l'endroit : `ytd-watch-metadata #actions`, juste après `#actions-inner`. YouTube ne reconstruit que l'intérieur d'`#actions-inner`, et `#actions` existe avant même que la vidéo ait répondu. Sans `#actions`, le bouton se met à côté du J'aime, où qu'il soit ;
+- `keepMounted` vérifie que l'élément est **bien placé** (pas dans une page cachée, et `enPlace` si l'appelant le fournit), pas seulement qu'il existe. Sinon il le retire et le repose ;
+- un **filet** toutes les 1,5 s, et au retour sur l'onglet : une page qui passe de cachée à affichée ne change qu'un attribut, que l'observateur ne voit pas.
+
+`TV.videoId()` reconnaît aussi `/live/…` : sur un lien de direct ou de rediffusion, YouTube garde cette adresse, et rien ne s'y affichait.
+
+Vérifié sur le vrai YouTube, dans un Chrome à part sans compte, l'extension chargée : recherche, playlist, chaîne, page Jeux, arrivée directe, `/live/`, retour en arrière, vidéo suggérée, réseau et processeur lents, fenêtre étroite. Ces parcours sont dans `tests/reel/parcours.js`, à lancer à la main et peu souvent. `tests/test-premier-clic.js` rejoue la même structure sans réseau ; l'ancienne version y échoue.
 
 ## Suivre le thème
 

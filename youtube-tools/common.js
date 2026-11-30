@@ -282,6 +282,52 @@
     if (el.dataset.theme !== voulu) el.dataset.theme = voulu;
   }
 
+  /* ----------------------------------------------- la page video affichee */
+
+  const PAGES_VIDEO = 'ytd-watch-flexy, ytd-watch-grid';
+
+  /**
+   * La page video AFFICHEE, ou null.
+   *
+   * YouTube garde dans le document les pages deja visitees (accueil, recherche,
+   * chaine...), cachees, et y prepare d'avance une page video, cachee elle
+   * aussi, placee APRES elles. Chercher dans tout le document tombe donc
+   * d'abord sur l'ancienne page : au premier clic d'un onglet, le bouton de
+   * transcription se posait dans un resultat de recherche devenu invisible.
+   */
+  function pageVideo() {
+    return Array.from(document.querySelectorAll(PAGES_VIDEO)).find((p) => !p.closest('[hidden]')) || null;
+  }
+
+  /**
+   * Ou chercher les elements d'une video : la page affichee. null tant qu'elle
+   * est cachee ; le document entier si YouTube n'a plus de telle page.
+   */
+  function racineVideo() {
+    return pageVideo() || (document.querySelector(PAGES_VIDEO) ? null : document);
+  }
+
+  /** Le premier element de la page affichee ; a defaut, du document. */
+  function chercher(sel) {
+    const page = pageVideo();
+    return (page && page.querySelector(sel)) || document.querySelector(sel);
+  }
+
+  /**
+   * Id de la video regardee, '' ailleurs. /watch?v=..., mais aussi /live/... :
+   * sur un lien de direct (ou sa rediffusion), YouTube garde cette adresse.
+   */
+  function videoId() {
+    if (location.pathname === '/watch') return new URLSearchParams(location.search).get('v') || '';
+    const m = location.pathname.match(/^\/live\/([\w-]{6,})/);
+    return m ? m[1] : '';
+  }
+
+  const isWatchPage = () => !!videoId();
+
+  /** Dans une page que YouTube garde, cachee ? */
+  const dansPageCachee = (el) => !!el.closest('ytd-page-manager > [hidden]');
+
   /* --------------------------------------------- maintien d'un bouton pose */
 
   /**
@@ -299,8 +345,16 @@
    *  - une relance espacee tant que le bouton est attendu mais absent, pour ne
    *    dependre d'aucune mutation future : la rangee peut arriver dans une page
    *    devenue silencieuse.
+   *
+   * Etre dans le document ne suffit pas : un bouton reste dans une page cachee
+   * existe, mais personne ne le voit. On le retire et on le repose. `enPlace`
+   * (facultatif) dit si l'endroit est toujours le bon.
+   *
+   * Enfin, un filet : une page qui passe de cachee a affichee ne change qu'un
+   * attribut, que l'observateur ne voit pas. On reverifie donc de loin en loin,
+   * et au retour sur l'onglet.
    */
-  function keepMounted({ id, wanted, place, refresh }) {
+  function keepMounted({ id, wanted, place, refresh, enPlace }) {
     let timer = null;
     let essais = 0;
     let enAttente = false;
@@ -311,15 +365,18 @@
       return el && el.isConnected ? el : null;
     };
 
+    const bienPose = (el) => !dansPageCachee(el) && (!enPlace || enPlace(el));
+
     function planifie(delai = 200) {
       clearTimeout(timer);
       timer = setTimeout(tick, delai);
     }
 
     function tick() {
-      const el = vivant();
+      let el = vivant();
 
       if (!wanted()) { if (el) el.remove(); essais = 0; return; }
+      if (el && !bienPose(el)) { el.remove(); el = null; }
       if (el) { if (refresh) refresh(el); essais = 0; return; }
 
       try { place(); } catch { /* la rangee n'est pas encore prete */ }
@@ -327,7 +384,8 @@
       // Le bouton doit etre dans le DOM pour que son theme soit mesurable : on
       // le rafraichit des la pose, sinon il clignoterait aux couleurs du theme
       // clair jusqu'au passage suivant.
-      const pose = vivant();
+      let pose = vivant();
+      if (pose && dansPageCachee(pose)) { pose.remove(); pose = null; }
       if (pose) { if (refresh) refresh(pose); essais = 0; return; }
       if (essais < 40) {
         essais++;
@@ -339,7 +397,15 @@
 
     window.addEventListener('yt-navigate-finish', () => relance(400));
     window.addEventListener('yt-page-data-updated', () => relance(400));
+    window.addEventListener('pageshow', () => relance(0));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) relance(0); });
     settings.onChange(() => relance(0));
+
+    settings.ready.then(() => setInterval(() => {
+      if (document.hidden || !wanted()) return;
+      const el = vivant();
+      if (!el || !bienPose(el)) tick();
+    }, 1500));
 
     new MutationObserver(() => {
       if (enAttente) return;
@@ -372,5 +438,6 @@
   }
 
   window.__yttools = { settings, deliver, copyText, downloadText, downloadBlob, keepMounted, applyTheme, isDark, childContaining, suggestionsBlock, moveGently, rankHidden,
+    pageVideo, racineVideo, chercher, videoId, isWatchPage,
     RE, parseCount, parseDuration, slug, stamp };
 })();

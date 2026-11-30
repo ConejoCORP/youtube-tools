@@ -58,7 +58,7 @@
   }
 
   function publish() {
-    if (location.pathname !== '/watch') return;
+    if (!/^\/(watch$|live\/)/.test(location.pathname)) return;   // comme TV.isWatchPage (common.js)
     const flexy = document.querySelector('ytd-watch-flexy');
     const player = document.querySelector('#movie_player');
     const pr = (flexy && flexy.playerData) ||

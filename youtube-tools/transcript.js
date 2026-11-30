@@ -227,7 +227,7 @@
   }
 
   function panelShell() {
-    return document.querySelector(PANEL_SELECTORS[0]) || document.querySelector(PANEL_SELECTORS[1]);
+    return TV.chercher(PANEL_SELECTORS[0]) || TV.chercher(PANEL_SELECTORS[1]);
   }
 
   // Plusieurs boutons de la page parlent de transcription, et ils ne font pas la
@@ -269,10 +269,10 @@
       candidats.push({ el, score });
     };
 
-    const section = document.querySelector('ytd-video-description-transcript-section-renderer');
+    const section = TV.chercher('ytd-video-description-transcript-section-renderer');
     if (section) section.querySelectorAll('button, a[role="button"]').forEach((b) => ajoute(b, 2));
 
-    document.querySelectorAll(
+    (TV.pageVideo() || document).querySelectorAll(
       '#structured-description button, #structured-description a[role="button"],' +
       '#description button, ytd-watch-metadata button'
     ).forEach((b) => ajoute(b, 0));
@@ -294,7 +294,9 @@
   const findTrigger = () => findTriggers()[0] || null;
 
   function descExpander(which) {
-    return document.querySelector(
+    // Dans la page affichee : une playlist, restee cachee, a aussi une
+    // description a deplier.
+    return TV.chercher(
       'ytd-text-inline-expander #' + which + ', #description-inline-expander #' + which
     );
   }
@@ -373,7 +375,7 @@
   /** Le premier selecteur qui donne du texte. */
   function pickText(selectors) {
     for (const sel of selectors) {
-      const el = document.querySelector(sel);
+      const el = TV.chercher(sel);
       if (!el) continue;
       const v = clean(el.getAttribute('title') || el.textContent);
       if (v) return v;
@@ -522,7 +524,7 @@
    * texte visible ne donne que l'arrondi (« 21 k »).
    */
   function likesDuBouton() {
-    const btn = document.querySelector(
+    const btn = (TV.pageVideo() || document).querySelector(
       'like-button-view-model button, segmented-like-dislike-button-view-model button,' +
       'ytd-toggle-button-renderer button'
     );
@@ -538,7 +540,7 @@
   }
 
   function videoMeta() {
-    const id = new URLSearchParams(location.search).get('v') || '';
+    const id = TV.videoId();
 
     // Vues et date partagent le meme conteneur, sans etiquette : on les
     // distingue par ce qu'elles disent.
@@ -549,7 +551,7 @@
     // colonnes vues et date vides. On essaie donc les conteneurs un par un.
     let frags = [];
     for (const sel of ['ytd-watch-info-text #info', 'ytd-watch-info-text', '#info-container']) {
-      const zone = document.querySelector(sel);
+      const zone = TV.chercher(sel);
       if (!zone) continue;
       frags = leafTexts(zone);
       if (frags.length) break;
@@ -570,7 +572,7 @@
         '.short-view-count'
       ]);
     }
-    const bloc = document.querySelector('ytd-watch-metadata');
+    const bloc = TV.chercher('ytd-watch-metadata');
     if ((!vues || !date) && bloc) {
       const tout = leafTexts(bloc);
       if (!vues) vues = tout.find((t) => TV.RE.views.test(t)) || '';
@@ -750,8 +752,8 @@
 
   /** Un nom de fichier qui rappelle de quelle video vient la transcription. */
   function fileName() {
-    const id = new URLSearchParams(location.search).get('v') || '';
-    const titre = document.querySelector('#title h1, h1.ytd-watch-metadata');
+    const id = TV.videoId();
+    const titre = TV.chercher('#title h1, h1.ytd-watch-metadata');
     const base = TV.slug(titre ? titre.textContent : '', '') || TV.slug(id, 'video');
     return 'transcription-' + base + '-' + TV.stamp() + '.csv';
   }
@@ -800,7 +802,7 @@
     if (btn.dataset.state === 'loading') return;
     setState(btn, 'loading', '');
 
-    const id = new URLSearchParams(location.search).get('v') || '';
+    const id = TV.videoId();
     const multiplicateur = preparerMultiplicateur(id);
 
     let rows = null;
@@ -851,9 +853,7 @@
 
   /* -------------------------------------------------------------- injection */
 
-  function isWatchPage() {
-    return location.pathname === '/watch' && !!new URLSearchParams(location.search).get('v');
-  }
+  const { isWatchPage } = TV;
 
   /** Le reglage « enregistrer un fichier » a pu changer depuis l'injection. */
   function refresh(el) {
@@ -864,34 +864,56 @@
     el.setAttribute('aria-label', h);
   }
 
+  const J_AIME = 'segmented-like-dislike-button-view-model, like-button-view-model, ytd-segmented-like-dislike-button-renderer';
+  const AILLEURS = '[hidden], ytd-comments, ytd-engagement-panel-section-list-renderer';
+  const affiche = (el) => el.getClientRects().length > 0;
+
+  /**
+   * Ou poser le bouton : { parent, apres }, ou null tant que la page de la
+   * video n'est pas affichee.
+   *
+   * On ne cherche QUE dans cette page (voir TV.pageVideo) : YouTube met un
+   * #top-level-buttons-computed dans chaque commentaire, dans ses pages cachees
+   * et dans les resultats de recherche.
+   *
+   * D'abord #actions, juste apres #actions-inner : YouTube ne reconstruit que
+   * l'interieur d'#actions-inner, et #actions existe avant meme que la video
+   * ait repondu. Sinon, a cote du bloc J'aime, ou qu'il soit.
+   */
+  function emplacement() {
+    const page = TV.racineVideo();
+    if (!page) return null;
+
+    const actions = Array.from(page.querySelectorAll('ytd-watch-metadata #actions')).find((a) => !a.closest(AILLEURS));
+    const a = actions && { parent: actions, apres: actions.querySelector(':scope > #actions-inner') || actions.lastElementChild };
+
+    const like = Array.from(page.querySelectorAll(J_AIME)).find((l) => !l.closest(AILLEURS));
+    // Entre deux enfants DIRECTS de la rangee : celui qui contient le J'aime.
+    const rangee = like && (like.closest('#top-level-buttons-computed') || like.parentElement);
+    const b = like && { parent: rangee, apres: TV.childContaining(rangee, like) };
+
+    // Le J'aime est ailleurs que dans #actions, et seul lui se voit : on le suit.
+    if (a && b && !a.parent.contains(b.parent) && !affiche(a.parent) && affiche(b.parent)) return b;
+    return a || b || null;
+  }
+
+  function enPlace(el) {
+    const e = emplacement();
+    return !e || e.parent === el.parentElement;
+  }
+
   function place() {
-    const row = document.querySelector(
-      'ytd-watch-metadata #top-level-buttons-computed, #actions #top-level-buttons-computed,' +
-      '#top-level-buttons-computed, ytd-watch-metadata #actions-inner, ytd-watch-metadata #actions'
-    );
-    if (!row) return;
-
+    const e = emplacement();
+    if (!e) return;
     const btn = build();
-    const like = row.querySelector(
-      'segmented-like-dislike-button-view-model, like-button-view-model, ytd-toggle-button-renderer'
-    );
-
-    // Il faut inserer entre deux enfants DIRECTS de la rangee : on remonte donc
-    // du bloc J'aime jusqu'a l'enfant direct qui le contient. Exiger que le bloc
-    // soit lui-meme enfant direct suffisait avant, mais des que YouTube
-    // l'imbrique d'un cran le bouton partait en fin de rangee — hors du cadre du
-    // lecteur, donc invisible.
-    let ancre = like;
-    while (ancre && ancre.parentElement && ancre.parentElement !== row) ancre = ancre.parentElement;
-
-    if (ancre && ancre.parentElement === row) ancre.after(btn);
-    else row.insertBefore(btn, row.firstElementChild);   // jamais en fin de rangee
+    if (e.apres) e.apres.after(btn); else e.parent.append(btn);
   }
 
   TV.keepMounted({
     id: BTN_ID,
     wanted: () => isWatchPage() && TV.settings.get().transcriptButton,
     place,
-    refresh
+    refresh,
+    enPlace
   });
 })();

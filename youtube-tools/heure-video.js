@@ -20,7 +20,7 @@
 
   /** La date de mise en ligne de la video affichee, si elle porte une heure. */
   function datePubliee() {
-    const v = new URLSearchParams(location.search).get('v');
+    const v = TV.videoId();
     let src = null;
     try { src = JSON.parse(document.documentElement.getAttribute('data-yttools-rank-src') || 'null'); } catch { src = null; }
     // « 2026-08-17 » seul (anciennes donnees) ne dit rien de l'heure.
@@ -53,7 +53,7 @@
   function maj() {
     const info = document.querySelector('ytd-watch-metadata ytd-watch-info-text #info');
     const actuel = info ? info.querySelector('.' + CLS) : document.querySelector('.' + CLS);
-    if (location.pathname !== '/watch' || !info || !actif()) { actuel?.remove(); return; }
+    if (!TV.isWatchPage() || !info || !actif()) { actuel?.remove(); return; }
 
     const d = datePubliee();
     const cible = d && morceauDate(info);

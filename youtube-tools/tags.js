@@ -43,8 +43,7 @@
     }).catch(() => {});
   } catch { /* contexte d'extension indisponible : deroule par defaut */ }
 
-  const videoId = () => new URLSearchParams(location.search).get('v') || '';
-  const isWatchPage = () => location.pathname === '/watch' && !!videoId();
+  const { videoId, isWatchPage } = TV;
 
   /* ---------------------------------------------------------------- donnees */
 

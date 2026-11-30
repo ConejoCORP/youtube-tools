@@ -24,7 +24,7 @@
     + 'stroke="white" stroke-width="2" stroke-linejoin="round"/>'
     + '<circle cx="12" cy="13" r="3.5" stroke="white" stroke-width="2"/></svg>';
 
-  const surLecture = () => location.pathname === '/watch';
+  const surLecture = () => TV.isWatchPage();
   const lecteur = () => document.querySelector('#movie_player');
   const video = () => document.querySelector('#movie_player video.html5-main-video, #movie_player video');
 

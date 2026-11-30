@@ -35,8 +35,7 @@
   const RANK_ID = 'yttools-rank-card';
   const HIDDEN = 'data-yttools-hidden';
 
-  const videoId = () => new URLSearchParams(location.search).get('v') || '';
-  const isWatchPage = () => location.pathname === '/watch' && !!videoId();
+  const { videoId, isWatchPage } = TV;
 
   const cache = new Map();          // id -> { structure } ou { blocks } : rouvrir ne redemande rien a Gemini
   let panneau = null;               // { id, status: 'loading' | 'ok' | 'error', structure | blocks, error }
@@ -584,10 +583,11 @@
 
   let focusFor = '';                 // video dont le resume a fait place nette
 
-  const colonne = () =>
-    document.querySelector('ytd-watch-flexy #secondary-inner') ||
-    document.querySelector('#secondary-inner') ||
-    document.querySelector('ytd-watch-flexy #secondary');
+  // Dans la page video affichee, jamais dans une page que YouTube garde cachee.
+  function colonne() {
+    const page = TV.racineVideo();
+    return page && (page.querySelector('#secondary-inner') || page.querySelector('#secondary'));
+  }
 
   /**
    * Le panneau de vidIQ, tel qu'il est enfant direct de la colonne.
@@ -804,7 +804,12 @@
       return isWatchPage() && TV.settings.get().transcriptButton && !!tr && tr.id === videoId();
     },
     place: placeButton,
-    refresh: refreshButton
+    refresh: refreshButton,
+    // A cote du bouton de transcription : s'il change d'endroit, on le suit.
+    enPlace: (el) => {
+      const tr = document.getElementById(TR_BTN_ID);
+      return !tr || tr.parentElement === el.parentElement;
+    }
   });
 
   TV.keepMounted({

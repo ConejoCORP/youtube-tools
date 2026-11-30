@@ -52,8 +52,7 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-  const videoId = () => new URLSearchParams(location.search).get('v') || '';
-  const isWatchPage = () => location.pathname === '/watch' && !!videoId();
+  const { videoId, isWatchPage } = TV;
 
   /*
    * Un « dossier » par video, garde en memoire tant que l'onglet reste ouvert :
@@ -81,8 +80,16 @@
 
   /* ----------------------------------------------------------------- lecture */
 
-  const enTete = () => document.querySelector('ytd-comments ytd-comments-header-renderer');
-  const fils = () => document.querySelectorAll('ytd-comments ytd-comment-thread-renderer');
+  // Dans la page video affichee : une publication vue avant, que YouTube garde
+  // cachee, a elle aussi ses commentaires.
+  const enTete = () => {
+    const page = TV.racineVideo();
+    return page && page.querySelector('ytd-comments ytd-comments-header-renderer');
+  };
+  const fils = () => {
+    const page = TV.racineVideo();
+    return page ? page.querySelectorAll('ytd-comments ytd-comment-thread-renderer') : [];
+  };
 
   /** Les commentaires charges, dans l'ordre de YouTube (« Les plus populaires »). */
   function lireCommentaires(taille = 500) {

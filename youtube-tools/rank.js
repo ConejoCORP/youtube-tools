@@ -50,8 +50,7 @@
   } catch { /* contexte d'extension indisponible : deroule par defaut */ }
 
   const lang = () => document.documentElement.lang || navigator.language || 'fr';
-  const videoId = () => new URLSearchParams(location.search).get('v') || '';
-  const isWatchPage = () => location.pathname === '/watch' && !!videoId();
+  const { videoId, isWatchPage } = TV;
 
   /* ---------------------------------------------------------------- donnees */
 
@@ -108,8 +107,10 @@
   }
 
   function containerNow() {
+    const page = TV.racineVideo();                 // jamais une page que YouTube garde cachee
+    if (!page) return null;
     for (const sel of CONTAINERS) {
-      const c = document.querySelector(`ytd-watch-flexy ${sel}`) || document.querySelector(sel);
+      const c = page.querySelector(sel);
       if (c) return c;
     }
     return null;
