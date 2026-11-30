@@ -1,6 +1,6 @@
 {
-  "version": "3.19.2",
-  "ref": "15cb4a6f38bacedf20784f6eac2a06a5545e01cb",
+  "version": "3.19.3",
+  "ref": "6b64652c791cc6e1dbe7314ea4cf7723fb247834",
   "files": [
     "background.js",
     "capture.css",
@@ -46,6 +46,6 @@
     "videos.css",
     "videos.js"
   ],
-  "notes": "Le bouton de transcription est toujours là, y compris au premier clic dans un onglet (après une recherche ou une playlist). Il apparaît aussi sur les liens /live/.",
+  "notes": "Fenêtre étroite : le classement et le résumé sont de nouveau visibles. Pub : la durée copiée est celle de la vidéo. Le panneau de transcription de YouTube se referme après la copie.",
   "download": "https://github.com/ConejoCORP/youtube-tools/releases/latest"
 }
