@@ -60,11 +60,15 @@
     document.querySelector('#movie_player video') ||
     document.querySelector('video');
 
+  // Pendant une publicite, le lecteur donne la duree de la PUB : les timecodes
+  // de la video passeraient pour faux. Celle que YouTube declare d'abord.
   function duree() {
+    const reelle = TV.dureeVideo();
+    if (reelle !== null) return reelle;
     const v = video();
-    if (v && Number.isFinite(v.duration) && v.duration > 0) return v.duration;
+    if (v && !TV.pubEnCours() && Number.isFinite(v.duration) && v.duration > 0) return v.duration;
     const tr = TV.lastTranscript;
-    return tr && tr.meta && Number(tr.meta.duree_s) > 0 ? Number(tr.meta.duree_s) : null;
+    return tr && tr.id === videoId() && tr.meta && Number(tr.meta.duree_s) > 0 ? Number(tr.meta.duree_s) : null;
   }
 
   function aller(sec) {
@@ -583,10 +587,11 @@
 
   let focusFor = '';                 // video dont le resume a fait place nette
 
-  // Dans la page video affichee, jamais dans une page que YouTube garde cachee.
+  // La colonne de droite ; dans une fenetre etroite, le haut de #below, juste
+  // sous le lecteur : c'est la que YouTube met alors ses propres panneaux.
   function colonne() {
-    const page = TV.racineVideo();
-    return page && (page.querySelector('#secondary-inner') || page.querySelector('#secondary'));
+    const col = TV.colonneVideo();
+    return col && (col.closest('#below') || col);
   }
 
   /**
@@ -737,13 +742,15 @@
   function placeCard() {
     const col = colonne();
     if (!col) return;
-    // En tete de colonne : il se lit en meme temps que la video.
+    // En tete de colonne : il se lit en meme temps que la video. Dans une
+    // fenetre etroite, c'est juste sous le lecteur.
     col.prepend(buildCard({ id: CARD_ID, titre: 'Résumé de la vidéo', onClose: fermer }));
   }
 
   function refreshCard(el) {
     TV.applyTheme(el);
-    const col = el.parentElement;
+    // La fenetre a pu etre retrecie ou elargie : on suit la colonne affichee.
+    const col = colonne() || el.parentElement;
     if (col && col.firstElementChild !== el) TV.moveGently(el, () => col.prepend(el));
     // vidIQ peut remonter son panneau en cours de route : on le recache.
     if (focusFor === videoId() && col) {

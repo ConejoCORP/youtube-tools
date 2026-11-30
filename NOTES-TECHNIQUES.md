@@ -114,6 +114,20 @@ Quatre protections :
 
 Vérifié sur le vrai YouTube, dans un Chrome à part sans compte, l'extension chargée : recherche, playlist, chaîne, page Jeux, arrivée directe, `/live/`, retour en arrière, vidéo suggérée, réseau et processeur lents, fenêtre étroite. Ces parcours sont dans `tests/reel/parcours.js`, à lancer à la main et peu souvent. `tests/test-premier-clic.js` rejoue la même structure sans réseau ; l'ancienne version y échoue.
 
+### Fenêtre étroite
+
+Sous 1000 px environ (donc aussi une fenêtre sur la moitié d'un écran 1920), YouTube passe à une seule colonne : `#secondary` n'est plus affiché, et il **déplace** `#related` sous la vidéo, dans `#below`. Le classement et le résumé restaient dans `#secondary-inner`, invisibles. `TV.colonneVideo()` suit donc les suggestions : la colonne qui contient `#related`, où qu'il soit. Le classement se pose juste au-dessus d'elles. Le résumé, lui, va en haut de `#below`, juste sous le lecteur, là où YouTube met alors ses propres panneaux. Quand la fenêtre change de largeur, les deux sont déplacés, pas reconstruits : rien n'est recalculé.
+
+### Publicités
+
+Pendant une pub, le lecteur (`.ytp-time-duration`) et la balise `<video>` donnent la durée de la **pub**. La colonne `duree` du CSV prenait 0:06 pour une vidéo de 4 h 19. Le résumé en tirait 3 chapitres au lieu de 8, et jetait tous les timecodes situés après la fin de la pub. La durée vient maintenant de `videoDetails.lengthSeconds`, publiée par `rank-bridge.js` (`TV.dureeVideo()`), qu'une pub ne change pas. Le texte du lecteur n'est gardé que s'il concorde à 2 s près. Si YouTube ne déclare pas de durée (direct), on garde celle du lecteur, sauf pendant une pub : vide vaut mieux que faux.
+
+### Refermer le bon panneau
+
+Sur une vidéo à chapitres, le panneau « Dans cette vidéo » (onglets Chapitres et Transcription, sans `target-id`) remplace `engagement-panel-searchable-transcript`, qui reste dans la page, caché. La transcription était lue dans le nouveau, mais c'est l'ancien qu'on refermait : le nouveau restait ouvert après chaque copie. On referme désormais celui qui a été ouvert, et jamais un panneau que l'utilisateur avait ouvert lui-même.
+
+`tests/test-etroit-pub.js` couvre ces trois points.
+
 ## Suivre le thème
 
 Les jetons `--yt-spec-*` de YouTube ne sont **pas toujours définis**. Les boutons s'appuyaient dessus avec des couleurs de repli écrites pour le thème clair : en thème sombre, ils devenaient noirs sur fond noir.

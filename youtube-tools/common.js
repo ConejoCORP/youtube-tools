@@ -325,6 +325,49 @@
 
   const isWatchPage = () => !!videoId();
 
+  /**
+   * La colonne ou poser un panneau a cote de la video, ou null.
+   *
+   * Dans une fenetre etroite (moins de 1000 px environ, donc aussi une fenetre
+   * sur la moitie de l'ecran), YouTube passe a une seule colonne : #secondary
+   * n'est plus affiche, et les suggestions (#related) sont deplacees sous la
+   * video. On suit les suggestions : un panneau reste dans #secondary-inner
+   * existait, mais ne se voyait pas.
+   */
+  function colonneVideo() {
+    const page = racineVideo();
+    if (!page) return null;
+    const droite = page.querySelector('#secondary-inner') || page.querySelector('#secondary');
+    const bloc = page.querySelector('#related') || page.querySelector('ytd-watch-next-secondary-results-renderer');
+    return bloc && (!droite || !droite.contains(bloc)) ? bloc.parentElement : droite;
+  }
+
+  /* ----------------------------------------------------- duree de la video */
+
+  /** Une publicite passe-t-elle ? Le lecteur donne alors SA duree et SON temps. */
+  const pubEnCours = () => !!document.querySelector('#movie_player.ad-showing, #movie_player.ad-interrupting');
+
+  /**
+   * Duree de la video en secondes, telle que YouTube la declare (publiee par
+   * rank-bridge.js) : une publicite n'y change rien. null si elle est inconnue
+   * (direct, page pas encore prete, autre video).
+   */
+  function dureeVideo(id = videoId()) {
+    let src = null;
+    try { src = JSON.parse(document.documentElement.getAttribute('data-yttools-rank-src') || 'null'); } catch { src = null; }
+    const s = src && src.id === id ? Number(src.duree) : 0;
+    return s > 0 ? s : null;
+  }
+
+  /** 15550 -> « 4:19:10 », comme le lecteur. */
+  function formatDuree(sec) {
+    const s = Math.max(0, Math.round(sec));
+    const p2 = (n) => String(n).padStart(2, '0');
+    return s >= 3600
+      ? Math.floor(s / 3600) + ':' + p2(Math.floor((s % 3600) / 60)) + ':' + p2(s % 60)
+      : Math.floor(s / 60) + ':' + p2(s % 60);
+  }
+
   /** Dans une page que YouTube garde, cachee ? */
   const dansPageCachee = (el) => !!el.closest('ytd-page-manager > [hidden]');
 
@@ -438,6 +481,7 @@
   }
 
   window.__yttools = { settings, deliver, copyText, downloadText, downloadBlob, keepMounted, applyTheme, isDark, childContaining, suggestionsBlock, moveGently, rankHidden,
-    pageVideo, racineVideo, chercher, videoId, isWatchPage,
+    pageVideo, racineVideo, chercher, videoId, isWatchPage, colonneVideo,
+    pubEnCours, dureeVideo, formatDuree,
     RE, parseCount, parseDuration, slug, stamp };
 })();

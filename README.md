@@ -84,7 +84,7 @@ titre,chaine,debut,fin,debut_s,texte,date,date_iso,vues,vues_num,likes,multiplic
 
 ### Résumé par Gemini (bouton ✨ Résumer, à côté du ☰)
 
-Une fois la transcription copiée, un bouton **Résumer** apparaît à côté. Il envoie la transcription à **Gemini**, puis affiche le résumé **en haut de la colonne de droite**, à lire en même temps que la vidéo :
+Une fois la transcription copiée, un bouton **Résumer** apparaît à côté. Il envoie la transcription à **Gemini**, puis affiche le résumé **en haut de la colonne de droite** (juste sous le lecteur dans une fenêtre étroite), à lire en même temps que la vidéo :
 
 - **En bref**, en une ou deux phrases ;
 - puis la vidéo **chapitre par chapitre**. Chaque chapitre est numéroté, avec un titre court et 1 à 3 points qui disent l'essentiel. Si la vidéo a déjà des chapitres (ceux du créateur, sinon ceux de YouTube), le résumé suit ce découpage ;

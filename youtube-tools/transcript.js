@@ -326,15 +326,19 @@
       return null;
     }
 
+    let panel = null;
     const restore = () => {
-      panelShell()?.querySelector('#visibility-button button')?.click();
+      // Refermer le panneau qu'on a OUVERT. YouTube en a plusieurs : sur les
+      // videos a chapitres, « Dans cette video » remplace l'ancien, qui reste
+      // dans la page, cache. Fermer l'ancien laissait le nouveau ouvert.
+      const ouvert = (panel && panel.closest('ytd-engagement-panel-section-list-renderer')) || panelShell();
+      ouvert?.querySelector('[id="visibility-button"] button')?.click();
       if (expandedDesc) descExpander('collapse')?.click();
     };
 
     // Un clic peut ouvrir un menu au lieu du panneau (bouton d'une autre
     // extension passe au travers du tri) : on essaie le candidat suivant plutot
     // que d'abandonner. Echap referme le menu reste ouvert.
-    let panel = null;
     const essais = triggers.slice(0, 3);
     for (let i = 0; i < essais.length; i++) {
       essais[i].click();
@@ -539,6 +543,19 @@
     return visible ? TV.parseCount(visible) : '';
   }
 
+  /**
+   * « 4:19:10 ». Pendant une publicite, le lecteur affiche la duree de la PUB
+   * (0:06) : on prend alors celle que YouTube declare pour la video. Elle sert
+   * aussi de controle juste apres un changement de video.
+   */
+  function dureeAffichee(id) {
+    const vue = TV.pubEnCours() ? '' : pickText(['.ytp-time-duration']);
+    const reelle = TV.dureeVideo(id);
+    if (reelle === null) return vue;
+    const s = TV.parseDuration(vue);
+    return s !== '' && Math.abs(s - reelle) <= 2 ? vue : TV.formatDuree(reelle);
+  }
+
   function videoMeta() {
     const id = TV.videoId();
 
@@ -558,7 +575,7 @@
     }
 
     const micro = microdonnees(id);
-    const duree = pickText(['.ytp-time-duration']);
+    const duree = dureeAffichee(id);
     let vues = frags.find((t) => TV.RE.views.test(t)) || '';
     let date = frags.find((t) =>
       !TV.RE.views.test(t) && (TV.RE.date.test(t) || ANNEE_RE.test(t))) || '';

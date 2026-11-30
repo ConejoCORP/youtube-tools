@@ -75,6 +75,7 @@
       channel: d.channelId || '',
       title: d.title || '',
       views: Number(d.viewCount) || 0,
+      duree: Number(d.lengthSeconds) || 0,       // 0 pour un direct ; jamais celle d'une pub
       published: (mf.liveBroadcastDetails && mf.liveBroadcastDetails.startTimestamp) || mf.publishDate || '',
       live: d.isLive === true || d.isUpcoming === true,
       short: mf.isShortsEligible === true,

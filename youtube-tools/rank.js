@@ -89,9 +89,6 @@
 
   /* -------------------------------------------------------------- emplacement */
 
-  // Conteneurs dans lesquels on accepte de se poser, du plus precis au plus large.
-  const CONTAINERS = ['#secondary-inner', '#secondary'];
-
   /**
    * L'enfant de la colonne devant lequel se poser : le bloc des suggestions.
    * Le panneau atterrit donc juste au-dessus des videos proposees.
@@ -106,15 +103,8 @@
     return bloc && bloc.id !== CARD_ID ? bloc : null;
   }
 
-  function containerNow() {
-    const page = TV.racineVideo();                 // jamais une page que YouTube garde cachee
-    if (!page) return null;
-    for (const sel of CONTAINERS) {
-      const c = page.querySelector(sel);
-      if (c) return c;
-    }
-    return null;
-  }
+  // La colonne de droite ; dans une fenetre etroite, celle de la video.
+  const containerNow = () => TV.colonneVideo();
 
   /** Remet le panneau a sa place si vidIQ est arrive apres lui. Ne bouge rien sinon. */
   function position(el) {

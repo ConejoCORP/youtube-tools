@@ -122,6 +122,11 @@
   background: var(--yt-spec-10-percent-layer, rgba(0, 0, 0, .1));
 }
 
+/* Fenêtre étroite : le résumé est juste sous le lecteur, pas collé à lui. */
+#below > #yttools-summary-card {
+  margin-top: 12px;
+}
+
 /* Le résumé défile dans son cadre : la vidéo reste visible à côté. */
 .yttools-ai-body {
   max-height: 60vh;
