@@ -258,6 +258,11 @@ YouTube charge la suite quand la fin de la liste arrive à l'écran. La section 
 
 La première version prenait « la dernière de la page », donc ce gabarit : faire défiler jusqu'à un élément masqué ne bouge rien, la page ne défilait pas et on restait à 20. Désormais on écarte réponses et gabarit, et surtout on fait **défiler la fenêtre** au-delà du dernier commentaire — ce qui déclenche la suite quel que soit l'élément exact que YouTube surveille, et même si la continuation n'est pas encore insérée. On s'arrête à 100 commentaires, au bout de 20 s, ou quand plus rien n'arrive, puis on remet la page à sa position.
 
+**Savoir quand tout est là.** Le gabarit `[is-initial-load]` reste dans la page même quand la liste est complète. `suiteDeLaListe()` le rend à défaut d'autre chose, pour avoir de quoi faire défiler. Mais le test « plus de suite » s'en servait aussi : il n'était jamais vrai. Sur une petite vidéo, on attendait donc 3 tours de 3 s pour rien, soit 9,4 s avec la page floutée, même quand les 16 commentaires étaient déjà affichés. Deux corrections :
+
+- `suiteActive()` ignore le gabarit. Un tour sans rien de nouveau et sans suite en cours suffit à conclure ;
+- `complet()` : le total de l'en-tête compte les **réponses** (relevé sur le vrai YouTube : « 20 commentaires » = 9 fils + 11 réponses). Quand les fils chargés et les réponses annoncées sous eux l'atteignent, tout est là. On n'a alors rien à faire défiler : pas de voile, envoi immédiat. Ce raccourci ne vaut que sous 1000, car au-delà YouTube peut arrondir (« 1,2 k réponses ») et la somme dépasserait le total trop tôt.
+
 Le test modélise YouTube honnêtement : la suite se charge quand la fin de la liste est à l'écran, pas quand on appelle la fonction précise que l'extension utilise. Une première version déclenchait le chargement sur ce geste exact ; elle ne pouvait donc pas échouer, et n'a pas vu le bug. Sur la vraie page telle quelle, l'ancienne logique reste à 20 sans défiler ; la nouvelle en charge 100.
 
 ## Le scintillement de la colonne de droite

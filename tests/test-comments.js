@@ -45,7 +45,7 @@ const REPONSE_QR = [
  *   YouTube ne la (re)met qu'une fois la fin de la liste a l'ecran.
  * lenteur : delai de chargement d'un lot.
  */
-function page({ sansContinuation = false, lenteur = 300 } = {}) {
+function page({ sansContinuation = false, lenteur = 300, maxLots = 5 } = {}) {
   const vc = new VirtualConsole();
   ['jsdomError', 'error', 'warn'].forEach((e) => vc.on(e, () => {}));
   const dom = new JSDOM(HTML, { url: 'https://www.youtube.com/watch?v=lZGoJT4abos', runScripts: 'outside-only', virtualConsole: vc });
@@ -71,7 +71,7 @@ function page({ sansContinuation = false, lenteur = 300 } = {}) {
 
   // YouTube : la fin de la liste est a l'ecran -> un lot arrive.
   function finALEcran() {
-    if (enCours || lots >= 5) return;
+    if (enCours || lots >= maxLots) return;
     enCours = true;
     setTimeout(() => {
       lots++;
@@ -412,6 +412,45 @@ async function resumer(ctx) {
 
     await resumer(p);
     verifie('resume normal : le voile s’en va une fois les commentaires recuperes', !voile() && p.prompts.length === 1);
+  }
+
+  console.log('\n10. Petite video : tout est deja la, on ne fait pas attendre');
+  {
+    // Une petite video : quelques fils, toute la liste deja chargee. Il ne
+    // reste que le gabarit [is-initial-load], comme sur le vrai YouTube.
+    async function petite({ fils, reponses = [], total }) {
+      const ctx = page({ maxLots: 0 });
+      await sleep(1200);
+      const d = ctx.doc;
+      const tous = [...d.querySelectorAll('ytd-comments ytd-comment-thread-renderer')];
+      tous.slice(fils).forEach((f) => f.remove());
+      tous.slice(0, fils).forEach((f, i) => {
+        const r = f.querySelector('#more-replies');
+        if (r) r.textContent = reponses[i] ? reponses[i] + ' réponses' : '';
+      });
+      d.querySelectorAll('ytd-comments ytd-continuation-item-renderer').forEach((c) => {
+        if (!c.classList.contains('replies-continuation') && !c.hasAttribute('is-initial-load')) c.remove();
+      });
+      d.querySelector('ytd-comments-header-renderer #count').textContent = String(total);
+      let voile = false;
+      new ctx.window.MutationObserver(() => { if (d.getElementById('yttools-cm-voile')) voile = true; }).observe(d.body, { childList: true });
+      const actif = ctx.window.__yttoolsComments.suiteActive();
+      const t0 = Date.now();
+      clic(ctx, d.getElementById('yttools-comments-btn'));
+      for (let i = 0; i < 300 && !ctx.prompt(); i++) await sleep(50);
+      return { duree: Date.now() - t0, voile, lignes: lignesDuPrompt(ctx.prompt()), defile: ctx.positions.length, actif };
+    }
+
+    const a = await petite({ fils: 16, total: 16 });
+    verifie('le gabarit seul n’est pas une suite en cours', a.actif === null);
+    verifie('16 commentaires sur 16 : envoyes tout de suite', a.duree < 800 && a.lignes === 16, a);
+    verifie('… sans flouter ni faire defiler la page', !a.voile && a.defile === 0, a);
+
+    const b = await petite({ fils: 9, reponses: [5, 0, 6], total: 20 });
+    verifie('« 20 commentaires » = 9 fils + 11 reponses : tout de suite aussi', b.duree < 800 && b.lignes === 9 && !b.voile, b);
+
+    const c = await petite({ fils: 16, total: 18 });
+    verifie('total qui ne tombe pas juste (commentaire supprime) : un seul tour, pas trois', c.duree < 4800 && c.lignes === 16, c);
   }
 
   console.log('\n' + (echecs ? echecs + ' ECHEC(S)' : 'tout passe'));

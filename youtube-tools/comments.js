@@ -145,6 +145,42 @@
     return active[active.length - 1] || candidates[candidates.length - 1] || null;
   }
 
+  /**
+   * La continuation EN COURS de la liste, ou null quand YouTube n'a plus rien
+   * a charger. Le gabarit [is-initial-load] reste dans la page meme quand tout
+   * est la : le prendre pour une suite faisait attendre 3 tours de 3 s pour
+   * rien sur les petites videos.
+   */
+  function suiteActive() {
+    const s = suiteDeLaListe();
+    return s && !s.hasAttribute('is-initial-load') ? s : null;
+  }
+
+  /** Les reponses annoncees sous les fils charges (« 11 reponses »). */
+  function reponsesAnnoncees() {
+    let total = 0;
+    for (const fil of fils()) {
+      const t = clean(fil.querySelector('#more-replies') && fil.querySelector('#more-replies').textContent);
+      if (t) total += TV.parseCount(t) || 0;
+    }
+    return total;
+  }
+
+  /**
+   * Tout est-il deja la ? Le total de l'en-tete compte les reponses (releve
+   * sur le vrai YouTube : « 20 commentaires » = 9 fils + 11 reponses) : quand
+   * les fils charges et leurs reponses l'atteignent, il n'y a plus rien a
+   * charger.
+   *
+   * Seulement sous 1000 : au-dela, YouTube peut arrondir (« 1,2 k reponses »)
+   * et la somme depasserait le total avant la fin. Les petites videos, celles
+   * ou l'attente se voyait le plus, sont toutes sous ce seuil.
+   */
+  function complet(n) {
+    const total = totalAnnonce();
+    return typeof total === 'number' && total > 0 && total < 1000 && n + reponsesAnnoncees() >= total;
+  }
+
   /** Attend que de nouveaux fils arrivent, jusqu'a `max` ms. */
   async function attendreDeNouveaux(n, max, continuer = () => true) {
     const fin = Date.now() + max;
@@ -160,14 +196,20 @@
    * etait. YouTube charge la suite quand la fin de la liste arrive a l'ecran :
    * on y amene le dernier commentaire puis la continuation, et on descend
    * encore d'une demi-page — ce qui marche quel que soit le declencheur exact.
+   *
+   * Si tout est deja la, on ne fait rien defiler du tout, et `onDebut` (le
+   * voile) n'est jamais appele.
    */
-  async function charger(cible, onProgres, continuer = () => true) {
+  async function charger(cible, onProgres, continuer = () => true, onDebut = () => {}) {
     const y0 = window.scrollY;
     const fin = Date.now() + delaiChargement(cible);
     let n = fils().length;
     let surPlace = 0;
+    let commence = false;
     try {
       while (n < cible && Date.now() < fin && continuer()) {
+        if (complet(n)) break;
+        if (!commence) { commence = true; onDebut(); }
         // On n'exige PAS la continuation pour defiler : YouTube peut ne
         // l'inserer qu'une fois la fin de la liste a l'ecran. Faire descendre
         // la fenetre au-dela du dernier commentaire suffit a declencher la suite.
@@ -182,15 +224,15 @@
         onProgres(n2);
         if (n2 === n) {
           surPlace++;
-          // Rien de neuf et plus de continuation : la liste est complete.
-          if (surPlace >= 3 || (!suiteDeLaListe() && surPlace >= 1)) break;
+          // Rien de neuf et plus de continuation en cours : la liste est complete.
+          if (surPlace >= 3 || (!suiteActive() && surPlace >= 1)) break;
         } else {
           surPlace = 0;
         }
         n = n2;
       }
     } finally {
-      window.scrollTo({ top: y0 });
+      if (commence) window.scrollTo({ top: y0 });
     }
     return n;
   }
@@ -1124,10 +1166,10 @@
     etat = d;
     collecte = d;
     rafraichir();
-    montrerVoile(d);
     try {
+      // Le voile ne vient que s'il faut vraiment faire defiler la page.
       await charger(cible, (n) => { d.n = n; rafraichir(); majVoile(d); },
-        () => !d.annule && etat === d && videoId() === id);
+        () => !d.annule && etat === d && videoId() === id, () => montrerVoile(d));
     } finally {
       if (collecte === d) collecte = null;
       retirerVoile();
@@ -1182,7 +1224,7 @@
 
   // Exposes pour les tests uniquement.
   window.__yttoolsComments = {
-    lireCommentaires, prompt, promptQuestion, charger, lancer, demander, totalAnnonce, suiteDeLaListe,
+    lireCommentaires, prompt, promptQuestion, charger, complet, suiteActive, lancer, demander, totalAnnonce, suiteDeLaListe,
     structurerAvis, rendreAvis, choisirQuantite, dossier, QUANTITES, rendreReponse, annulerCollecte
   };
 })();
