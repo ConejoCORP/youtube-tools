@@ -1,6 +1,6 @@
 {
-  "version": "3.19.3",
-  "ref": "6b64652c791cc6e1dbe7314ea4cf7723fb247834",
+  "version": "3.19.4",
+  "ref": "05c793df532ee8b5b0445b87cb459389638ba0ad",
   "files": [
     "background.js",
     "capture.css",
@@ -46,6 +46,6 @@
     "videos.css",
     "videos.js"
   ],
-  "notes": "Fenêtre étroite : le classement et le résumé sont de nouveau visibles. Pub : la durée copiée est celle de la vidéo. Le panneau de transcription de YouTube se referme après la copie.",
+  "notes": "Résumé des commentaires : plus d'attente sur les petites vidéos. Quand tous les commentaires sont déjà là, ils partent tout de suite à Gemini, sans flouter la page.",
   "download": "https://github.com/ConejoCORP/youtube-tools/releases/latest"
 }
