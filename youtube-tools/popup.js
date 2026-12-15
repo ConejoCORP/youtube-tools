@@ -56,9 +56,9 @@ const REGLAGES = {
     { cle: 'videosButton', nom: 'Export des vidéos',
       icone: 'M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z',
       aide: 'Le bouton ⤓ en haut de page : copie en CSV toutes les vidéos chargées.' },
-    { cle: 'playlistSearch', nom: 'Recherche dans les playlists',
+    { cle: 'playlistSearch', nom: 'Recherche et tri dans les playlists',
       icone: 'M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm17.59-1.42-3.17 3.17-1.41-1.42L15 17.34 17.41 19.75 22 15.17z',
-      aide: "Un champ en haut d'une playlist pour la filtrer par titre ou par chaîne ; charge toute la playlist si besoin." },
+      aide: "En haut d'une playlist : la filtrer par titre ou par chaîne, ou la trier (plus récentes, plus vues, plus longues…). Charge toute la playlist si besoin." },
     { cle: 'saveAsFile', nom: 'Enregistrer un fichier',
       icone: 'M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm3-10H5V5h10v4z',
       aide: 'La copie a toujours lieu. Activé, un fichier est téléchargé en plus : .csv pour les exports, .png pour une capture.' }

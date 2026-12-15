@@ -32,13 +32,13 @@ Parce que ce n'est jamais comme ça qu'elle sera vue. Ce qui compte, c'est la li
 - 🎲 **Position aléatoire** — place ta carte quelque part dans la grille plutôt qu'en tête, là où la comparaison est honnête
 - 📝 **Transcription en CSV** — un bouton à côté du J'aime, timecodes et métadonnées de la vidéo inclus
 - ✨ **Résumé de la vidéo par Gemini** — côte à côte avec la vidéo, timecodes cliquables, point en cours surligné
-- 💬 **Résumé des commentaires** — une centaine chargés automatiquement, ressenti, tendances, critiques et demandes
+- 💬 **Résumé des commentaires** — sous une vidéo, un Short ou un post : une centaine chargés automatiquement, ressenti, critiques et demandes
 - 📸 **Capture d'écran de la vidéo** — un bouton dans le lecteur, image à la résolution réelle, copiée en un clic
 - 💾 **Export des vidéos d'une page** — depuis la barre du haut, sur toutes les pages YouTube
 - 🏆 **Classement sur 10** — où se situe la vidéo parmi les 10 dernières de sa chaîne, à âge égal
 - 🕒 **Heure exacte de mise en ligne** — sous la vidéo, juste après la date
 - 🏷️ **Tags de la vidéo** — ceux que le créateur a saisis, tout en bas de la description, copiables en un clic
-- 🔎 **Recherche dans une playlist** — un champ en haut de la playlist, qui fouille aussi les vidéos pas encore chargées
+- 🔎 **Recherche et tri dans une playlist** — filtrer par titre ou chaîne, trier par date, vues, durée, titre ou chaîne, même les vidéos pas encore chargées
 - 🎬 **Outils YouTube Studio** — classement Vidéos / Shorts séparés, flèches de tendance à côté des vues, zoom dans la rétention, revenus masqués, heure exacte au survol, vidéo similaire de plusieurs Shorts d'un coup
 - 🌗 **Thème clair / sombre** — les boutons mesurent le fond de la page et s'y accordent, sans recharger
 - ⚙️ **Paramètres** — chaque outil s'active ou se coupe depuis le popup
@@ -98,7 +98,11 @@ Aucune clé d'API : c'est ta session Gemini qui répond. Une petite fenêtre Gem
 
 ### Résumé des commentaires (bouton dans l'en-tête des commentaires)
 
-À côté de **Trier par**, un bouton **Résumer 100 commentaires**. YouTube n'en affiche qu'une vingtaine à la fois : l'extension fait défiler la page pour en charger le nombre voulu, revient exactement où tu étais, puis les envoie à Gemini en **une seule demande**. Pendant ce chargement, la page est **floutée** sous un message « Récupération des commentaires en cours » avec la progression : clics, molette et raccourcis n'y font rien, pour ne pas la déranger. **Annuler** (ou Échap) arrête tout et remet la page à sa place.
+Partout où il y a des commentaires : sous une vidéo, sous un **post** de chaîne, et dans le panneau des commentaires d'un **Short**.
+
+À côté de **Trier par**, un bouton **Résumer 100 commentaires**. Sur un Short, il a sa propre ligne, juste sous la barre de titre du panneau. C'est alors la liste du panneau qui défile, jamais la page : on ne passe pas au Short suivant, et la liste revient où elle était. Le résumé s'affiche en tête de la liste.
+
+ YouTube n'en affiche qu'une vingtaine à la fois : l'extension fait défiler la page pour en charger le nombre voulu, revient exactement où tu étais, puis les envoie à Gemini en **une seule demande**. Pendant ce chargement, la page est **floutée** sous un message « Récupération des commentaires en cours » avec la progression : clics, molette et raccourcis n'y font rien, pour ne pas la déranger. **Annuler** (ou Échap) arrête tout et remet la page à sa place.
 
 La **petite flèche** à droite du bouton permet de choisir combien de commentaires analyser : 50, 100 (recommandé), 200, 300 ou 500. Le choix est retenu. Plus il y en a, plus YouTube doit en charger d'un coup. Fait trop souvent, ça ressemble à un robot et YouTube peut limiter ton compte quelque temps : le menu le rappelle.
 
@@ -111,7 +115,7 @@ Le résumé s'affiche juste sous l'en-tête :
 
 Des points courts, pas de paragraphes ni de citations : ça se lit en dix secondes. Les pourcentages sont l'estimation de Gemini, pas un comptage exact.
 
-Les likes et le nombre de réponses accompagnent chaque commentaire : un avis très aimé pèse plus qu'un autre. Les timecodes cités par le public deviennent cliquables.
+Les likes et le nombre de réponses accompagnent chaque commentaire : un avis très aimé pèse plus qu'un autre. Sous une vidéo, les timecodes cités par le public deviennent cliquables (sous un Short ou un post, ils restent du texte).
 
 Une fois le résumé fait, un champ apparaît juste dessous, sans rien cliquer, pour poser une question à Gemini sur ces commentaires, par exemple : « c'est qui, l'internaute qui n'a pas aimé ce tic de langage, et de quoi il parle ? ». Le fil se lit comme une conversation avec Gemini : ta question dans une bulle à droite, la réponse à gauche avec l'étoile, les sujets en gras. Chaque commentaire cité s'affiche comme un vrai commentaire (pseudo, likes, ses mots) ; un clic sur un @pseudo amène son commentaire à l'écran, et un bouton copie la réponse. Tant que l'onglet reste ouvert, l'extension garde en mémoire les commentaires lus, le résumé, et chaque question avec sa réponse. Chaque question les redonne donc à Gemini, et on peut enchaîner. Fermer le panneau ne perd rien : le bouton, devenu **Demander plus d'infos**, le rouvre avec tout le fil et place le curseur dans le champ. Recharger la page (F5) ou fermer l'onglet efface tout. La flèche propose aussi de **refaire le résumé** avec un autre nombre de commentaires.
 
@@ -148,9 +152,13 @@ YouTube n'affiche plus les tags d'une vidéo, mais il les envoie toujours avec l
 
 YouTube écrit la date d'une vidéo, jamais l'heure. Description ouverte, l'extension l'ajoute juste après : « 13 juin 2026 **à 13:00** », à l'heure de ton ordinateur. L'heure est déjà dans les données de la page : **aucune requête**.
 
-### Recherche dans une playlist
+### Recherche et tri dans une playlist
 
-Un champ en haut de chaque playlist filtre les vidéos par **titre** ou par **chaîne**, sans tenir compte des accents ni des majuscules (« noel » trouve « Noël »). YouTube ne charge une playlist que par lots de 100 : pendant une recherche, l'extension lui fait charger la suite, comme si tu défilais jusqu'en bas (une requête de YouTube par lot de 100 vidéos, aucune de l'extension). Échap vide le champ.
+Un champ en haut de chaque playlist filtre les vidéos par **titre** ou par **chaîne**, sans tenir compte des accents ni des majuscules (« noel » trouve « Noël »). Échap vide le champ.
+
+À sa droite, le bouton **Trier** range la playlist : plus récentes ou plus anciennes, plus vues ou moins vues, plus longues ou plus courtes, par titre ou par chaîne (de A à Z), ou retour à l'ordre de la playlist. Le tri se fait avec ce que la page affiche déjà (« 804 k », « il y a 3 semaines », « 12:05 ») : **aucune requête de l'extension**. Les dates sont donc approchées : deux vidéos « il y a 2 ans » gardent entre elles l'ordre de la playlist. Une vidéo sans l'information (vidéo privée, direct) va à la fin. Seul l'affichage change : **Tout lire** et **Aléatoire** suivent toujours l'ordre de la playlist, et l'ordre de ta propre playlist n'est jamais modifié. Une playlist de Shorts n'affiche que les vues : les autres tris y sont grisés. Le tri choisi ne vaut que pour la playlist ouverte.
+
+YouTube ne charge une playlist que par lots de 100 : pendant une recherche ou un tri, l'extension lui fait charger la suite, comme si tu défilais jusqu'en bas (une requête de YouTube par lot de 100 vidéos, aucune de l'extension). Le compteur montre l'avancée. Sur une très longue playlist (1 700 vidéos, c'est 17 lots), ça prend quelques secondes.
 
 ### Dans YouTube Studio
 
@@ -185,7 +193,7 @@ La **roue crantée** en haut du popup ouvre l'écran des paramètres : une **cas
 | YouTube | **Tags de la vidéo** | affiche ou retire les tags, en bas de la description |
 | YouTube | **Heure de mise en ligne** | ajoute ou retire l'heure après la date, sous la vidéo |
 | YouTube | **Export des vidéos** | affiche ou retire le **⤓** en haut de page |
-| YouTube | **Recherche dans les playlists** | affiche ou retire le champ de recherche des playlists |
+| YouTube | **Recherche et tri dans les playlists** | affiche ou retire le champ de recherche et le tri des playlists |
 | YouTube | **Enregistrer un fichier** | télécharge un fichier **en plus** de la copie : `.csv` pour les exports, `.png` pour une capture |
 | Studio | **Masquer les revenus** | floute les montants (désactivé par défaut) |
 | Studio | **Onglets Vidéos / Shorts** | le classement séparé du tableau de bord — et coupe ses requêtes |
@@ -266,7 +274,7 @@ youtube-tools/
 ├── content.js/css   aperçu de miniature dans le feed
 ├── transcript.js/css   bouton ☰ et export de la transcription
 ├── summary.js/css   résumé de la vidéo, et interface commune des résumés
-├── comments.js     résumé des commentaires
+├── comments.js     résumé des commentaires (vidéo, Short, post)
 ├── background.js    service worker : ouvre Gemini, rapporte sa réponse ; pastille MAJ
 ├── update-core.js   mise à jour : lit version.json, télécharge, écrit le dossier
 ├── update.html/css, update-page.js  page de mise à jour
@@ -278,7 +286,7 @@ youtube-tools/
 ├── rank.js/css      panneau de la colonne de droite
 ├── tags.js/css      tags de la vidéo, en bas de la description
 ├── heure-video.js   heure exacte de mise en ligne, sous la vidéo
-├── playlist-recherche.js/css  champ de recherche des playlists
+├── playlist-recherche.js/css  recherche et tri des playlists
 ├── studio-top10.js     Studio : classement sur 10, onglets Vidéos / Shorts
 ├── studio-tendance.js  Studio : flèches de tendance de la page Contenu
 ├── studio-retention.js Studio : zoom dans le graphique de rétention

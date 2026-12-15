@@ -265,6 +265,23 @@ La première version prenait « la dernière de la page », donc ce gabarit : fa
 
 Le test modélise YouTube honnêtement : la suite se charge quand la fin de la liste est à l'écran, pas quand on appelle la fonction précise que l'extension utilise. Une première version déclenchait le chargement sur ce geste exact ; elle ne pouvait donc pas échouer, et n'a pas vu le bug. Sur la vraie page telle quelle, l'ancienne logique reste à 20 sans défiler ; la nouvelle en charge 100.
 
+### Shorts et posts
+
+Relevé de décembre 2026, sans compte. `zone()` dit où sont les commentaires affichés, et tout le reste (lecture, total, suite, bouton, résumé) passe par elle :
+
+- **sous une vidéo ou un post** (`/post/ID`, ou l'ancienne adresse `…/community?lb=ID`) : un `ytd-comments` et son en-tête `ytd-comments-header-renderer` (nombre dans `#count`, « Trier par » dans `#additional-section`). C'est la page qui défile ;
+- **un Short** : un panneau ouvert à côté du lecteur, `ytd-shorts > #shorts-panel-container > #anchored-panel > ytd-engagement-panel-section-list-renderer[visibility=ENGAGEMENT_PANEL_VISIBILITY_EXPANDED]`, qui contient un `ytd-comments`. Le nombre est dans le titre du panneau (`#contextual-info`). L'en-tête de `ytd-comments` y est le champ « Ajouter un commentaire », posé **en bas**. Le titre du panneau, `ytd-engagement-panel-title-header-renderer`, contient `#header` (une rangée de 480 px déjà pleine : titre, nombre, `#menu` pour le tri, fermer, avec le trait du bas) puis `#subheader`, vide. Le bouton prend sa propre ligne entre les deux, sous le trait, avec le libellé complet. Le résumé va en tête de la liste (`#sections > #contents`).
+
+Pièges :
+
+- le panneau a un `target-id` (`engagement-panel-comments-section`) au premier Short, mais **plus aucun** après un swipe : YouTube retire le panneau et en pose un neuf. On le reconnaît donc à son contenu (un `ytd-comments`) ;
+- commentaires désactivés : le panneau n'a pas de `ytd-comments`, et le Short n'a pas de bouton commentaires. Pas de bouton chez nous non plus ;
+- la liste défile **dans le panneau** (`#sections > #contents`, `overflow: auto`). On règle son `scrollTop`, jamais `scrollIntoView` : celui-ci ferait aussi défiler la pile des Shorts, donc passer au suivant. Sa position est remise à la fin ;
+- le total du titre compte les commentaires supprimés (« 7 » pour 5 fils et 1 réponse). Sans repère de suite dans le panneau, un seul coup d'œil de 1,2 s, sans voile : le voile ne vient que si une suite arrive ;
+- fermer le panneau change seulement son attribut `visibility`, ce que l'observateur de `keepMounted` (enfants seulement) ne voit pas. Son filet de sécurité de 1,5 s retire désormais un élément qui n'est plus voulu.
+
+Le prompt dit « de ce Short » ou « de ce post » au lieu de « de cette vidéo ». Pour un post, son texte (300 caractères au plus) tient lieu de titre. Le Short affiché est `#carousel-player-slide` ou `[is-active]`, à défaut celui qui est au milieu de l'écran : ses voisins sont déjà dans la page. Un timecode cité sous un Short ou un post reste du texte : il n'y a pas de lecteur à faire avancer.
+
 ## Le scintillement de la colonne de droite
 
 Sur la vraie page, les suggestions ne sont pas enfants directs de `#secondary-inner` : elles vivent dans `#related`. Le classement, qui ne les cherchait que parmi les enfants directs, retombait en tête de colonne — là où le résumé (et vidIQ) veulent aussi être. Chacun se remettait en tête à chaque passage : la colonne scintillait.
@@ -321,11 +338,26 @@ Description repliée, un clic n'importe où dans le cadre la déplie. Les clics 
 
 `rank-bridge.js` recopiait déjà `microformat.playerMicroformatRenderer.publishDate` (ou `liveBroadcastDetails.startTimestamp` pour un direct) : « 2026-06-13T04:00:21-07:00 ». `heure-video.js` le relit, vérifie que l'ID est celui de l'URL (le pont peut avoir une navigation de retard) et ajoute « à 13:00 » après le morceau de `#info` qui contient une année — donc seulement description ouverte, quand YouTube affiche la date et non « il y a 5 mois ». Un nombre de vues comme « 2025 vues » est écarté avec `RE.views`. Une date sans heure (ancien format) ne donne rien.
 
-## La recherche dans une playlist
+## La recherche et le tri dans une playlist
 
-Deux mises en page coexistent (relevé de novembre 2026) : l'ancienne `ytd-playlist-video-list-renderer > #contents > ytd-playlist-video-renderer`, et la nouvelle `yt-item-section-renderer > #contents > div > yt-lockup-view-model`, titre dans `.ytLockupMetadataViewModelTitle`, chaîne dans la première ligne de `yt-content-metadata-view-model`. On masque l'**enfant direct** de `#contents` qui porte la vidéo, pas la vidéo seule (sinon son emballage garde sa marge). Les vues et la date ne sont pas cherchées : « vues » trouverait tout.
+Trois mises en page coexistent (relevés de novembre et décembre 2026) : l'ancienne `ytd-playlist-video-list-renderer > #contents > ytd-playlist-video-renderer`, une playlist de Shorts en grille `ytd-rich-grid-renderer > #contents > ytd-rich-item-renderer > … ytm-shorts-lockup-view-model`, et la nouvelle `yt-item-section-renderer > #contents > div > yt-lockup-view-model`, titre dans `.ytLockupMetadataViewModelTitle`, chaîne dans la première ligne de `yt-content-metadata-view-model`. On masque l'**enfant direct** de `#contents` qui porte la vidéo, pas la vidéo seule (sinon son emballage garde sa marge). Les vues et la date ne sont pas cherchées : « vues » trouverait tout.
 
 Pour chercher dans les vidéos pas encore chargées, le repère de chargement (`ytd-continuation-item-renderer` ou `yt-continuation-item-view-model`) est posé dans l'écran, invisible (1 px, `position: fixed`) tant qu'une recherche est en cours : YouTube charge alors lot après lot, avec ses propres requêtes, comme si on défilait. Sur une chaîne de 1 718 vidéos : 17 lots, une seconde chacun. Idée de SQUIDUU.
+
+### Le tri
+
+Le bouton est une pastille à part, à droite de celle de la recherche (`#yttools-pl-recherche` les contient toutes les deux). Il range l'**affichage** avec la propriété CSS `order` sur les enfants directs de `#contents`, sans déplacer un seul nœud : YouTube garde sa liste intacte et y ajoute ses lots comme d'habitude. `order` n'agit que dans une boîte flexible. La liste est un simple bloc : on la passe en colonne (`.yttools-pl-trie-colonne`) le temps du tri. La grille des Shorts est déjà flexible, on n'y touche pas. Le repère de chargement prend un grand `order` pour rester après les vidéos. Vérifié dans un vrai navigateur : les miniatures remontées en haut par le tri se chargent seules, en moins de 2,5 s.
+
+Ce qui est lu, sans requête :
+
+- **vues** : le texte court (« 804 k », « 1,9 M », « Aucune vue »). Jamais l'aria-label, qui écrit « 804 mille vues » : le « m » de « mille » serait lu comme un million ;
+- **date** : l'aria-label (« il y a 3 semaines »), sinon le texte court (« il y a 3 sem. », « il y a 1 m. » pour un mois, « il y a 2 a »). Aussi en anglais (« 3 days ago », « Streamed 1 year ago »). Converti en heures, donc approché : à égalité, l'ordre de la playlist ;
+- **durée** : le badge de la miniature (« 1:45:27 »). Un Short de la liste n'a pas de badge : la fin de l'aria-label du titre la donne (« … 1 minute et 13 secondes ») ;
+- **chaîne** : les morceaux de texte joints par une espace. Une collab s'écrit `<a>Chaîne A</a><span>et Chaîne B</span>`, et `textContent` donnait « Chaîne Aet Chaîne B » (même correction pour la recherche).
+
+Ce qu'on a lu d'une vidéo est gardé dans une `WeakMap`, tant que son titre ne change pas. Les textes se comparent avec `Intl.Collator('fr', { sensitivity: 'base', numeric: true })` : sans accents ni casse, et « Partie 9 » avant « Partie 10 ». Une vidéo sans l'information va à la fin. Le menu grise un tri que la page ne permet pas (une playlist de Shorts n'a ni date, ni durée, ni chaîne).
+
+Un tri fait charger toute la playlist, comme une recherche : le compteur affiche les vidéos chargées. Il n'est **pas retenu** d'une playlist à l'autre, sinon chaque playlist ouverte serait chargée en entier, et ce sont autant de requêtes de YouTube.
 
 ## Le CSV
 

@@ -1,6 +1,6 @@
 /*
- * YouTube : heure exacte de mise en ligne sous la video, et recherche dans une
- * playlist. Structures relevees sur les vraies pages (ytd-watch-info-text de
+ * YouTube : heure exacte de mise en ligne sous la video, et recherche et tri
+ * dans une playlist. Structures relevees sur les vraies pages (ytd-watch-info-text de
  * la page de lecture, ytd-playlist-video-list-renderer d'une playlist).
  */
 const { EXT } = require('./_outils');
@@ -218,6 +218,144 @@ const source = (doc, o) => doc.documentElement.setAttribute('data-yttools-rank-s
     verifie('suite de la playlist chargée par YouTube pendant la recherche', p.doc.documentElement.classList.contains('yttools-pl-tout-charger'));
     input.value = ''; input.dispatchEvent(new p.window.Event('input'));
     verifie('champ vidé : tout réaffiché, plus de chargement forcé', visibles().length === 3 && !p.doc.documentElement.classList.contains('yttools-pl-tout-charger'));
+  }
+
+  console.log('\n4. Tri d’une playlist : nouvelle mise en page');
+  // Releve de decembre 2026 (playlist de videos) : le nombre de vues s'ecrit
+  // court dans le texte (« 804 k ») et en toutes lettres dans l'aria-label
+  // (« 804 mille vues ») ; la date aussi (« il y a 3 j » / « il y a 3 jours »).
+  // Un Short de la liste n'a pas de badge de duree : son titre la donne.
+  const LK = ({ titre, chaine, vues, vuesDit, date, dateDit, duree, dureeDit }) => `<div><yt-lockup-view-model><div class="ytLockupViewModelHost">
+      <a class="ytLockupViewModelContentImage"><yt-thumbnail-view-model>${duree ? `<yt-thumbnail-badge-view-model><badge-shape><div class="ytBadgeShapeText">${duree}</div></badge-shape></yt-thumbnail-badge-view-model>` : ''}</yt-thumbnail-view-model></a>
+      <yt-lockup-metadata-view-model><div class="ytLockupMetadataViewModelTextContainer">
+        <h3 class="ytLockupMetadataViewModelHeadingReset" title="${titre}"><a class="ytLockupMetadataViewModelTitle" aria-label="${titre} ${dureeDit || ''}"><span>${titre}</span></a></h3>
+        <div class="ytLockupMetadataViewModelMetadata"><yt-content-metadata-view-model>
+          <div class="ytContentMetadataViewModelMetadataRow"><span class="ytContentMetadataViewModelMetadataText">${chaine}</span></div>
+          <div class="ytContentMetadataViewModelMetadataRow"><span class="ytContentMetadataViewModelMetadataText" aria-label="${vuesDit}">${vues}</span><span class="ytContentMetadataViewModelDelimiter"> • </span><span class="ytContentMetadataViewModelMetadataText" aria-label="${dateDit}">${date}</span></div>
+        </yt-content-metadata-view-model></div>
+      </div></yt-lockup-metadata-view-model></div></yt-lockup-view-model></div>`;
+  const ITEMS4 = [
+    { titre: 'Alpha', chaine: 'Chaîne B', vues: '804 k', vuesDit: '804 mille vues', date: 'il y a 3 j', dateDit: 'il y a 3 jours', duree: '12:05' },
+    { titre: 'bravo', chaine: 'Chaîne A', vues: '1,9 M', vuesDit: '1,9 million de vues', date: 'il y a 2 sem.', dateDit: 'il y a 2 semaines', duree: '1:45:27' },
+    { titre: 'Charlie', chaine: 'Chaîne C', vues: '52 k', vuesDit: '52 mille vues', date: 'il y a 1 m.', dateDit: 'il y a 1 mois', dureeDit: '1 minute et 13 secondes' },
+    { titre: 'Delta 10', chaine: 'Chaîne A', vues: '3,4 k', vuesDit: '3,4 mille vues', date: 'il y a 5 h', dateDit: 'il y a 5 heures', duree: '8:00' },
+    { titre: 'Delta 9', chaine: '<a>chaîne b</a><span>et Invitée</span>', vues: 'Aucune vue', vuesDit: 'Aucune vue', date: 'il y a 2 ans', dateDit: 'il y a 2 ans', duree: '0:59' }
+  ];
+  const TRI = `
+    <ytd-browse page-subtype="playlist"><yt-section-list-renderer><div><yt-item-section-renderer>
+      <div id="header"></div>
+      <div id="contents">${ITEMS4.map(LK).join('')}<div><yt-continuation-item-view-model></yt-continuation-item-view-model></div></div>
+    </yt-item-section-renderer></div></yt-section-list-renderer></ytd-browse>`;
+  {
+    const p = page('https://www.youtube.com/playlist?list=PLtri', TRI, ['playlist-recherche.js']);
+    await sleep(50);
+    const PL = p.window.__yttoolsPlaylist;
+    const contenu = p.doc.querySelector('yt-item-section-renderer > #contents');
+    const blocs = [...contenu.children].filter((d) => d.querySelector('yt-lockup-view-model'));
+    const lus = blocs.map((b) => PL.lireVideo(b.querySelector('yt-lockup-view-model')));
+    verifie('vues lues dans le texte court (« 804 k », « 1,9 M »), pas dans « mille »', JSON.stringify(lus.map((l) => l.vues)) === JSON.stringify([804000, 1900000, 52000, 3400, 0]), lus.map((l) => l.vues));
+    verifie('dates « il y a … » en heures', JSON.stringify(lus.map((l) => l.age)) === JSON.stringify([72, 336, 730, 5, 17532]), lus.map((l) => l.age));
+    verifie('durée : badge, ou fin de l’aria-label du titre pour un Short', JSON.stringify(lus.map((l) => l.duree)) === JSON.stringify([725, 6327, 73, 480, 59]), lus.map((l) => l.duree));
+    verifie('collab : « chaîne b et Invitée », pas « chaîne bet Invitée »', lus[4].chaine === 'chaîne b et Invitée', lus[4].chaine);
+    verifie('formes courtes et anglaises aussi', PL.ageHeures('il y a 3 sem.') === 504 && PL.ageHeures('Diffusé il y a 2 j') === 48 &&
+      PL.ageHeures('3 days ago') === 72 && PL.ageHeures('Streamed 1 year ago') === 8766 && PL.ageHeures('804 k vues') === null);
+
+    const boite = p.doc.getElementById('yttools-pl-recherche');
+    const bouton = boite.querySelector('.yttools-pl-tri');
+    verifie('bouton « Trier » : une pastille à part, à droite de la recherche', bouton && bouton.textContent === 'Trier' &&
+      bouton.parentElement === boite && bouton.previousElementSibling === boite.querySelector('.yttools-pl-champ') &&
+      !boite.querySelector('.yttools-pl-champ .yttools-pl-tri') && !!boite.querySelector('.yttools-pl-champ input'));
+    const ordre = () => [...blocs].sort((a, b) => Number(a.style.order || 0) - Number(b.style.order || 0)).map((b) => b.querySelector('h3').getAttribute('title'));
+
+    bouton.click();
+    const menu = p.doc.getElementById('yttools-pl-menu');
+    const options = menu ? [...menu.querySelectorAll('.yttools-pl-option')].map((o) => o.textContent) : [];
+    verifie('menu des tris', JSON.stringify(options) === JSON.stringify(PL.TRIS.map((t) => t.nom)), options);
+    verifie('… « Ordre de la playlist » coché au départ', menu && menu.querySelector('[aria-checked="true"]').dataset.tri === 'playlist');
+    menu.querySelector('[data-tri="recentes"]').click();
+    verifie('plus récentes', JSON.stringify(ordre()) === JSON.stringify(['Delta 10', 'Alpha', 'bravo', 'Charlie', 'Delta 9']), ordre());
+    verifie('… le menu se ferme, le bouton dit le tri', !p.doc.getElementById('yttools-pl-menu') && bouton.textContent === 'Plus récentes' && bouton.classList.contains('is-actif'));
+    verifie('… la liste de YouTube ne bouge pas (ordre CSS seulement)', blocs.every((b, i) => contenu.children[i] === b) && contenu.classList.contains('yttools-pl-trie-colonne'));
+    verifie('… playlist incomplète : YouTube charge la suite', p.doc.documentElement.classList.contains('yttools-pl-tout-charger') &&
+      boite.querySelector('.yttools-pl-compte').textContent === 'Chargement pour le tri… 5 vidéos', boite.querySelector('.yttools-pl-compte').textContent);
+    const suite = contenu.lastElementChild;
+    verifie('… le repère de chargement reste après les vidéos', suite.style.order === '99999');
+
+    PL.choisirTri('anciennes');
+    verifie('plus anciennes', JSON.stringify(ordre()) === JSON.stringify(['Delta 9', 'Charlie', 'bravo', 'Alpha', 'Delta 10']), ordre());
+    PL.choisirTri('vues');
+    verifie('plus vues', JSON.stringify(ordre()) === JSON.stringify(['bravo', 'Alpha', 'Charlie', 'Delta 10', 'Delta 9']), ordre());
+    PL.choisirTri('moins-vues');
+    verifie('moins vues (« Aucune vue » = 0)', JSON.stringify(ordre()) === JSON.stringify(['Delta 9', 'Delta 10', 'Charlie', 'Alpha', 'bravo']), ordre());
+    PL.choisirTri('longues');
+    verifie('plus longues', JSON.stringify(ordre()) === JSON.stringify(['bravo', 'Alpha', 'Delta 10', 'Charlie', 'Delta 9']), ordre());
+    PL.choisirTri('courtes');
+    verifie('plus courtes', JSON.stringify(ordre()) === JSON.stringify(['Delta 9', 'Charlie', 'Delta 10', 'Alpha', 'bravo']), ordre());
+    PL.choisirTri('titre');
+    verifie('titre A → Z, sans casse, nombres dans l’ordre (9 avant 10)', JSON.stringify(ordre()) === JSON.stringify(['Alpha', 'bravo', 'Charlie', 'Delta 9', 'Delta 10']), ordre());
+    PL.choisirTri('chaine');
+    verifie('chaîne A → Z, à égalité l’ordre de la playlist', JSON.stringify(ordre()) === JSON.stringify(['bravo', 'Delta 10', 'Alpha', 'Delta 9', 'Charlie']), ordre());
+
+    // Recherche + tri ensemble.
+    const input = boite.querySelector('input');
+    input.value = 'delta'; input.dispatchEvent(new p.window.Event('input'));
+    PL.choisirTri('vues');
+    const visibles = blocs.filter((b) => !b.classList.contains('yttools-pl-cache'));
+    verifie('recherche et tri ensemble', visibles.length === 2 && JSON.stringify(ordre().filter((t) => /Delta/.test(t))) === JSON.stringify(['Delta 10', 'Delta 9']));
+    input.value = ''; input.dispatchEvent(new p.window.Event('input'));
+
+    // Un nouveau lot arrive : il est trie avec le reste, et la suite est chargee.
+    PL.choisirTri('recentes');
+    suite.remove();
+    contenu.insertAdjacentHTML('beforeend', LK({ titre: 'Echo', chaine: 'Chaîne E', vues: '10 k', vuesDit: '10 mille vues', date: 'il y a 1 h', dateDit: 'il y a 1 heure', duree: '3:00' }));
+    await sleep(50);
+    blocs.push(contenu.lastElementChild);
+    verifie('nouveau lot trié avec le reste', ordre()[0] === 'Echo', ordre());
+    verifie('tout chargé : plus de chargement forcé, plus de message', !p.doc.documentElement.classList.contains('yttools-pl-tout-charger') && boite.querySelector('.yttools-pl-compte').textContent === '');
+
+    PL.choisirTri('playlist');
+    verifie('retour à l’ordre de la playlist : plus rien d’imposé', blocs.every((b) => !b.style.order) && !contenu.classList.contains('yttools-pl-trie-colonne') && bouton.textContent === 'Trier');
+
+    PL.choisirTri('vues');
+    p.window.history.pushState({}, '', '/playlist?list=PLautre');
+    p.doc.dispatchEvent(new p.window.Event('yt-navigate-finish'));
+    await sleep(50);
+    verifie('autre playlist : ordre de la playlist (le tri n’est pas retenu)', blocs.every((b) => !b.style.order) &&
+      p.doc.querySelector('#yttools-pl-recherche .yttools-pl-tri').textContent === 'Trier');
+    verifie('aucune requête de notre part', p.requetes.length === 0);
+  }
+
+  console.log('\n5. Tri d’une playlist de Shorts (grille)');
+  // Releve de decembre 2026 : ni date, ni duree, ni chaine ; les vues seulement.
+  const SH = (titre, vues) => `<ytd-rich-item-renderer is-shorts-grid><div id="content"><ytm-shorts-lockup-view-model-v2><ytm-shorts-lockup-view-model>
+      <div class="shortsLockupViewModelHostOutsideMetadata"><h3 class="shortsLockupViewModelHostMetadataTitle"><a title="${titre}"><span>${titre}</span></a></h3>
+      <div class="shortsLockupViewModelHostMetadataSubhead"><span class="shortsLockupViewModelHostMetadataSubheadPartText">${vues}</span></div></div>
+    </ytm-shorts-lockup-view-model></ytm-shorts-lockup-view-model-v2></div></ytd-rich-item-renderer>`;
+  const GRILLE = `
+    <ytd-browse page-subtype="playlist"><ytd-section-list-renderer><div id="contents"><ytd-item-section-renderer><div id="contents">
+      <ytd-rich-grid-renderer><div id="contents" style="display:flex">
+        ${SH('Short un', '6,6 M de vues')}${SH('Short deux', '12 k vues')}${SH('Short trois', '480 vues')}
+      </div></ytd-rich-grid-renderer>
+    </div></ytd-item-section-renderer></div></ytd-section-list-renderer></ytd-browse>`;
+  {
+    const p = page('https://www.youtube.com/playlist?list=PLshorts', GRILLE, ['playlist-recherche.js']);
+    await sleep(50);
+    const PL = p.window.__yttoolsPlaylist;
+    const boite = p.doc.getElementById('yttools-pl-recherche');
+    verifie('champ et tri au-dessus de la grille de Shorts', boite && boite.nextElementSibling === p.doc.querySelector('ytd-rich-grid-renderer > #contents'));
+    boite.querySelector('.yttools-pl-tri').click();
+    const menu = p.doc.getElementById('yttools-pl-menu');
+    const off = [...menu.querySelectorAll('.yttools-pl-option:disabled')].map((o) => o.dataset.tri);
+    verifie('sans date ni durée ni chaîne : ces tris sont grisés', JSON.stringify(off) === JSON.stringify(['recentes', 'anciennes', 'longues', 'courtes', 'chaine']), off);
+    menu.querySelector('[data-tri="moins-vues"]').click();
+    const grille = p.doc.querySelector('ytd-rich-grid-renderer > #contents');
+    const ordre = [...grille.children].filter((c) => c.tagName === 'YTD-RICH-ITEM-RENDERER')
+      .sort((a, b) => Number(a.style.order) - Number(b.style.order)).map((c) => c.querySelector('a').title);
+    verifie('moins vues', JSON.stringify(ordre) === JSON.stringify(['Short trois', 'Short deux', 'Short un']), ordre);
+    verifie('grille déjà flexible : on n’y touche pas', !grille.classList.contains('yttools-pl-trie-colonne'));
+    const input = boite.querySelector('input');
+    input.value = 'deux'; input.dispatchEvent(new p.window.Event('input'));
+    verifie('la recherche marche aussi dans la grille', [...grille.children].filter((c) => !c.classList.contains('yttools-pl-cache')).length === 1);
   }
 
   console.log('\n' + (echecs ? echecs + ' ECHEC(S)' : 'tout passe'));

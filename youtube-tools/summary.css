@@ -582,6 +582,23 @@ html[dark] .yttools-ai-card:not([data-theme]) {
   transform: rotate(180deg);
 }
 
+/* Panneau des commentaires d'un Short : une ligne à lui, sous la barre de
+   titre, alignée sur les commentaires. */
+#yttools-comments-groupe.is-rangee {
+  display: flex;
+  width: fit-content;
+  margin: 10px 16px 2px;
+}
+
+/* … et le résumé en tête de la liste du panneau, aligné sur les commentaires. */
+#yttools-comments-card.is-panneau {
+  margin: 8px 16px 12px;
+}
+
+#yttools-comments-card.is-panneau .yttools-ai-body {
+  max-height: none;
+}
+
 /* ---------------------------------------- menu : nombre de commentaires */
 
 .yttools-cm-menu {

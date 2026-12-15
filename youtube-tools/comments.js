@@ -22,6 +22,10 @@
  *    leur seule presence ;
  *  - la suite se charge quand ytd-continuation-item-renderer entre a l'ecran.
  *
+ * Partout ou il y a des commentaires : sous une video, sous une publication
+ * de chaine (/post/ID), et dans le panneau des commentaires d'un Short (voir
+ * zone() plus bas).
+ *
  * L'interface (carte, rendu, envoi a Gemini) est celle du resume de la video :
  * voir TV.ai dans summary.js.
  */
@@ -52,7 +56,85 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-  const { videoId, isWatchPage } = TV;
+  const { videoId } = TV;
+
+  /* ------------------------------------------------- ou sont les commentaires */
+
+  /**
+   * L'id de ce dont on lit les commentaires, '' s'il n'y en a pas : une video
+   * (/watch, /live/), un Short (/shorts/ID) ou une publication (/post/ID, ou
+   * l'ancienne adresse /channel/…/community?lb=ID).
+   */
+  function idCommentaires() {
+    const v = videoId();
+    if (v) return v;
+    const m = location.pathname.match(/^\/(?:shorts|post)\/([\w-]{6,})/);
+    if (m) return m[1];
+    return /\/community$/.test(location.pathname) ? (new URLSearchParams(location.search).get('lb') || '') : '';
+  }
+
+  /** 'video', 'short' ou 'post' : pour le prompt, et pour savoir si un timecode a un sens. */
+  function genre() {
+    if (/^\/shorts\//.test(location.pathname)) return 'short';
+    if (/^\/post\//.test(location.pathname) || /\/community$/.test(location.pathname)) return 'post';
+    return 'video';
+  }
+
+  const OUVERT = 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED';
+
+  /**
+   * Les commentaires affiches, ou null. Releve de decembre 2026 :
+   *  - sous une video ou une publication : ytd-comments, son en-tete
+   *    ytd-comments-header-renderer (nombre dans #count, « Trier par ») ; c'est
+   *    la page qui defile ;
+   *  - un Short : un panneau ouvert a cote du lecteur
+   *    (ytd-engagement-panel-section-list-renderer, visibility EXPANDED) qui
+   *    contient un ytd-comments. Son target-id disparait des qu'on passe au
+   *    Short suivant : on le reconnait a son contenu. Le nombre est dans le
+   *    titre du panneau (#contextual-info) ; l'en-tete de ytd-comments y est le
+   *    champ « Ajouter un commentaire », pose en bas ; la liste defile DANS le
+   *    panneau, pas la page.
+   * Un panneau de commentaires ouvert passe avant ceux de la page.
+   *
+   * Rien dans une page cachee ([hidden]) : YouTube garde les pages deja vues.
+   */
+  function zone() {
+    if (!idCommentaires()) return null;
+    for (const p of document.querySelectorAll(`ytd-engagement-panel-section-list-renderer[visibility="${OUVERT}"]`)) {
+      const coms = p.querySelector('ytd-comments');
+      const tete = p.querySelector('ytd-engagement-panel-title-header-renderer');
+      if (!coms || !tete || p.closest('[hidden]')) continue;
+      return {
+        panneau: true, racine: p, coms, tete,
+        liste: coms.querySelector('ytd-item-section-renderer > [id="contents"]') || coms,
+        nombre: tete.querySelector('[id="contextual-info"]')
+      };
+    }
+    for (const coms of document.querySelectorAll('ytd-comments')) {
+      if (coms.closest('[hidden], ytd-engagement-panel-section-list-renderer')) continue;
+      const tete = coms.querySelector('ytd-comments-header-renderer');
+      if (!tete) continue;
+      return { panneau: false, racine: coms, coms, tete, liste: null, nombre: tete.querySelector('#count') };
+    }
+    return null;
+  }
+
+  /**
+   * Ce qui defile pour faire venir la suite : null pour la page, sinon la
+   * liste du panneau (le premier parent des commentaires qui defile).
+   */
+  function defileur(z) {
+    if (!z || !z.panneau) return null;
+    const premier = z.coms.querySelector('ytd-comment-thread-renderer');
+    for (let n = premier && premier.parentElement; n && n !== z.racine; n = n.parentElement) {
+      const o = getComputedStyle(n).overflowY;
+      if (o === 'auto' || o === 'scroll') return n;
+    }
+    return z.liste;
+  }
+
+  /** Un timecode n'a de sens que sous une video : sous un Short ou un post, il reste du texte. */
+  const liens = (t) => (genre() === 'video' ? TV.ai.avecLiens(t).frag : document.createTextNode(t));
 
   /*
    * Un « dossier » par video, garde en memoire tant que l'onglet reste ouvert :
@@ -67,7 +149,7 @@
   let etat = null;                   // le dossier affiche dans le panneau ; null = panneau ferme
   let quantite = PAR_DEFAUT;
 
-  const dossier = () => cache.get(videoId()) || null;
+  const dossier = () => cache.get(idCommentaires()) || null;
   const occupe = (d) => !!d && (d.status === 'collect' || d.status === 'loading');
   const repond = (d) => !!d && d.status === 'ok' && d.qr.some((x) => x.status === 'loading');
 
@@ -80,22 +162,15 @@
 
   /* ----------------------------------------------------------------- lecture */
 
-  // Dans la page video affichee : une publication vue avant, que YouTube garde
-  // cachee, a elle aussi ses commentaires.
-  const enTete = () => {
-    const page = TV.racineVideo();
-    return page && page.querySelector('ytd-comments ytd-comments-header-renderer');
-  };
-  const fils = () => {
-    const page = TV.racineVideo();
-    return page ? page.querySelectorAll('ytd-comments ytd-comment-thread-renderer') : [];
-  };
+  // Seulement ceux affiches : une page vue avant, que YouTube garde cachee, a
+  // elle aussi ses commentaires.
+  const fils = (z = zone()) => (z ? z.coms.querySelectorAll('ytd-comment-thread-renderer') : []);
 
   /** Les commentaires charges, dans l'ordre de YouTube (« Les plus populaires »). */
-  function lireCommentaires(taille = 500) {
+  function lireCommentaires(taille = 500, z = zone()) {
     const out = [];
     const vus = new Set();
-    for (const fil of fils()) {
+    for (const fil of fils(z)) {
       // Le premier commentaire du fil est le principal ; les reponses viennent apres.
       const c = fil.querySelector('ytd-comment-view-model, ytd-comment-renderer');
       if (!c) continue;
@@ -120,9 +195,8 @@
     return out;
   }
 
-  function totalAnnonce() {
-    const h = enTete();
-    const t = h && clean(h.querySelector('#count') && h.querySelector('#count').textContent);
+  function totalAnnonce(z = zone()) {
+    const t = z && clean(z.nombre && z.nombre.textContent);
     return t ? TV.parseCount(t) : null;
   }
 
@@ -138,8 +212,9 @@
    * Faire defiler jusqu'a un element masque ne bouge rien : la page ne
    * defilait pas, et on restait a 20 commentaires.
    */
-  function suiteDeLaListe() {
-    const candidates = Array.from(document.querySelectorAll('ytd-comments ytd-continuation-item-renderer'))
+  function suiteDeLaListe(z = zone()) {
+    if (!z) return null;
+    const candidates = Array.from(z.coms.querySelectorAll('ytd-continuation-item-renderer'))
       .filter((c) => !c.classList.contains('replies-continuation') && !c.closest('ytd-comment-replies-renderer'));
     const active = candidates.filter((c) => !c.hasAttribute('is-initial-load'));
     return active[active.length - 1] || candidates[candidates.length - 1] || null;
@@ -151,15 +226,15 @@
    * est la : le prendre pour une suite faisait attendre 3 tours de 3 s pour
    * rien sur les petites videos.
    */
-  function suiteActive() {
-    const s = suiteDeLaListe();
+  function suiteActive(z = zone()) {
+    const s = suiteDeLaListe(z);
     return s && !s.hasAttribute('is-initial-load') ? s : null;
   }
 
   /** Les reponses annoncees sous les fils charges (« 11 reponses »). */
-  function reponsesAnnoncees() {
+  function reponsesAnnoncees(z = zone()) {
     let total = 0;
-    for (const fil of fils()) {
+    for (const fil of fils(z)) {
       const t = clean(fil.querySelector('#more-replies') && fil.querySelector('#more-replies').textContent);
       if (t) total += TV.parseCount(t) || 0;
     }
@@ -176,19 +251,19 @@
    * et la somme depasserait le total avant la fin. Les petites videos, celles
    * ou l'attente se voyait le plus, sont toutes sous ce seuil.
    */
-  function complet(n) {
-    const total = totalAnnonce();
-    return typeof total === 'number' && total > 0 && total < 1000 && n + reponsesAnnoncees() >= total;
+  function complet(n, z = zone()) {
+    const total = totalAnnonce(z);
+    return typeof total === 'number' && total > 0 && total < 1000 && n + reponsesAnnoncees(z) >= total;
   }
 
   /** Attend que de nouveaux fils arrivent, jusqu'a `max` ms. */
-  async function attendreDeNouveaux(n, max, continuer = () => true) {
+  async function attendreDeNouveaux(n, max, continuer = () => true, z = zone()) {
     const fin = Date.now() + max;
     while (Date.now() < fin && continuer()) {
       await sleep(250);
-      if (fils().length > n) { await sleep(400); return fils().length; }   // laisse finir le lot
+      if (fils(z).length > n) { await sleep(400); return fils(z).length; }   // laisse finir le lot
     }
-    return fils().length;
+    return fils(z).length;
   }
 
   /**
@@ -197,56 +272,119 @@
    * on y amene le dernier commentaire puis la continuation, et on descend
    * encore d'une demi-page — ce qui marche quel que soit le declencheur exact.
    *
+   * Dans le panneau d'un Short, c'est la liste du panneau qu'on fait defiler,
+   * directement : un scrollIntoView pourrait aussi faire defiler la pile des
+   * Shorts, donc passer au Short suivant.
+   *
    * Si tout est deja la, on ne fait rien defiler du tout, et `onDebut` (le
    * voile) n'est jamais appele.
    */
-  async function charger(cible, onProgres, continuer = () => true, onDebut = () => {}) {
-    const y0 = window.scrollY;
+  async function charger(cible, onProgres, continuer = () => true, onDebut = () => {}, z = zone()) {
+    const defile = defileur(z);
+    const y0 = defile ? defile.scrollTop : window.scrollY;
     const fin = Date.now() + delaiChargement(cible);
-    let n = fils().length;
+    let n = fils(z).length;
     let surPlace = 0;
     let commence = false;
+    let voilePose = false;
+    const debut = () => { if (!voilePose) { voilePose = true; onDebut(); } };
+    // Panneau d'un Short sans repere de chargement : tout est sans doute deja
+    // la (le total du titre compte aussi les commentaires supprimes). Un coup
+    // d'oeil rapide, sans voile ; il ne vient que si une suite arrive.
+    const verifierVite = () => !!defile && !suiteActive(z);
     try {
       while (n < cible && Date.now() < fin && continuer()) {
-        if (complet(n)) break;
-        if (!commence) { commence = true; onDebut(); }
-        // On n'exige PAS la continuation pour defiler : YouTube peut ne
-        // l'inserer qu'une fois la fin de la liste a l'ecran. Faire descendre
-        // la fenetre au-dela du dernier commentaire suffit a declencher la suite.
-        const liste = fils();
-        const dernier = liste[liste.length - 1];
-        if (dernier) dernier.scrollIntoView({ block: 'end' });
-        const suite = suiteDeLaListe();
-        if (suite) suite.scrollIntoView({ block: 'end' });
-        window.scrollBy(0, Math.round((window.innerHeight || 800) / 2));
+        if (complet(n, z)) break;
+        if (!commence) { commence = true; if (!verifierVite()) debut(); }
+        if (defile) {
+          defile.scrollTop = defile.scrollHeight;
+        } else {
+          // On n'exige PAS la continuation pour defiler : YouTube peut ne
+          // l'inserer qu'une fois la fin de la liste a l'ecran. Faire descendre
+          // la fenetre au-dela du dernier commentaire suffit a declencher la suite.
+          const liste = fils(z);
+          const dernier = liste[liste.length - 1];
+          if (dernier) dernier.scrollIntoView({ block: 'end' });
+          const suite = suiteDeLaListe(z);
+          if (suite) suite.scrollIntoView({ block: 'end' });
+          window.scrollBy(0, Math.round((window.innerHeight || 800) / 2));
+        }
 
-        const n2 = await attendreDeNouveaux(n, 3000, continuer);
+        const n2 = await attendreDeNouveaux(n, verifierVite() ? 1200 : 3000, continuer, z);
+        if (n2 > n || suiteActive(z)) debut();
         onProgres(n2);
         if (n2 === n) {
           surPlace++;
           // Rien de neuf et plus de continuation en cours : la liste est complete.
-          if (surPlace >= 3 || (!suiteActive() && surPlace >= 1)) break;
+          if (surPlace >= 3 || (!suiteActive(z) && surPlace >= 1)) break;
         } else {
           surPlace = 0;
         }
         n = n2;
       }
     } finally {
-      if (commence) window.scrollTo({ top: y0 });
+      if (commence) {
+        if (defile) defile.scrollTop = y0;
+        else window.scrollTo({ top: y0 });
+      }
     }
     return n;
   }
 
   /* ------------------------------------------------------------------ prompt */
 
-  /** Titre et chaine de la video, lus dans la page au moment du resume. */
-  function infosVideo() {
-    const tr = TV.lastTranscript && TV.lastTranscript.id === videoId() ? TV.lastTranscript : null;
-    const titre = clean(document.querySelector('ytd-watch-metadata h1') && document.querySelector('ytd-watch-metadata h1').textContent)
-      || (tr && tr.meta && tr.meta.titre) || '';
-    const chaine = clean(document.querySelector('#owner ytd-channel-name') && document.querySelector('#owner ytd-channel-name').textContent);
-    return { titre, chaine };
+  /**
+   * Le Short a l'ecran : ses voisins sont deja dans la page, prets a defiler.
+   * Selon les versions de YouTube, il est marque (#carousel-player-slide,
+   * [is-active]) ou non : on prend alors celui qui est au milieu de l'ecran.
+   */
+  function shortAffiche() {
+    const page = document.querySelector('ytd-shorts:not([hidden])');
+    if (!page) return document;
+    const marque = page.querySelector('#carousel-player-slide, ytd-reel-video-renderer[is-active]');
+    if (marque) return marque;
+    const milieu = (window.innerHeight || 800) / 2;
+    for (const r of page.querySelectorAll('ytd-reel-video-renderer')) {
+      const b = r.getBoundingClientRect();
+      if (b.height && b.top <= milieu && b.bottom >= milieu) return r;
+    }
+    return page;
   }
+
+  /**
+   * Titre et chaine, lus dans la page au moment du resume. Pour un post, son
+   * texte tient lieu de titre. A defaut, le titre de l'onglet.
+   */
+  function infosVideo() {
+    const g = genre();
+    const texte = (el) => clean(el && el.textContent);
+    const onglet = clean(document.title).replace(/\s*[-–]\s*YouTube$/, '');
+    if (g === 'short') {
+      const actif = shortAffiche();
+      return {
+        genre: g,
+        titre: texte(actif.querySelector('yt-shorts-video-title-view-model h1, yt-shorts-video-title-view-model')) || onglet,
+        chaine: texte(actif.querySelector('yt-reel-channel-bar-view-model a, ytd-channel-name a'))
+      };
+    }
+    if (g === 'post') {
+      const page = document.querySelector('ytd-browse:not([hidden])') || document;
+      const t = texte(page.querySelector('ytd-backstage-post-renderer #content-text, ytd-post-renderer #content-text')) || onglet;
+      return {
+        genre: g,
+        titre: t.length > 300 ? t.slice(0, 300) + '…' : t,
+        chaine: texte(page.querySelector('ytd-backstage-post-renderer #author-text, ytd-post-renderer #author-text'))
+      };
+    }
+    const tr = TV.lastTranscript && TV.lastTranscript.id === videoId() ? TV.lastTranscript : null;
+    const titre = texte(TV.chercher('ytd-watch-metadata h1')) || (tr && tr.meta && tr.meta.titre) || onglet;
+    const chaine = texte(TV.chercher('#owner ytd-channel-name'));
+    return { genre: g, titre, chaine };
+  }
+
+  // « de cette vidéo », « de ce Short », « de ce post ».
+  const DE_CE = { video: 'de cette vidéo YouTube', short: 'de ce Short YouTube', post: 'de ce post YouTube' };
+  const D_UN = { video: 'd’une vidéo YouTube', short: 'd’un Short YouTube', post: 'd’un post YouTube (publication d’une chaîne)' };
 
   /** « [246 likes, 21 réponses] @auteur : texte » : le meme format pour le resume et les questions. */
   function ligneCommentaire(c) {
@@ -258,6 +396,7 @@
 
   function prompt(coms, total, infos = infosVideo()) {
     const { titre, chaine } = infos;
+    const g = DE_CE[infos.genre] ? infos.genre : 'video';
     const lignes = coms.map(ligneCommentaire);
 
     // Un resume de commentaires se lit en dix secondes : d'abord la part
@@ -265,9 +404,9 @@
     // que dit chaque camp, et ce que le public demande. Des points courts,
     // jamais des paragraphes.
     return [
-      'Résume les commentaires de cette vidéo YouTube : ce que pense le public, en points courts.',
+      `Résume les commentaires ${DE_CE[g]} : ce que pense le public, en points courts.`,
       '',
-      titre && `Titre : ${titre}`,
+      titre && (g === 'post' ? `Texte du post : ${titre}` : `Titre : ${titre}`),
       chaine && `Chaîne : ${chaine}`,
       `${coms.length} commentaires parmi les plus populaires${total ? ` (sur ${total} au total)` : ''}. `
         + 'Les likes et réponses sont entre crochets : un commentaire très aimé pèse plus qu’un autre.',
@@ -330,10 +469,11 @@
   function promptQuestion(d, question) {
     const precedentes = d.qr.filter((x) => x.status === 'ok')
       .map((x) => `Question : ${x.q}\nTa réponse :\n${texteDesBlocs(x.blocks)}`);
+    const g = D_UN[d.genre] ? d.genre : 'video';
     return [
-      'Voici les commentaires d’une vidéo YouTube, le résumé que tu en as fait, puis une question à leur sujet.',
+      `Voici les commentaires ${D_UN[g]}, le résumé que tu en as fait, puis une question à leur sujet.`,
       '',
-      d.titre && `Titre : ${d.titre}`,
+      d.titre && (g === 'post' ? `Texte du post : ${d.titre}` : `Titre : ${d.titre}`),
       d.chaine && `Chaîne : ${d.chaine}`,
       '',
       `Commentaires (${d.coms.length} parmi les plus populaires ; likes et réponses entre crochets) :`,
@@ -495,7 +635,7 @@
     const ul = document.createElement('ul');
     for (const t of pleins) {
       const li = document.createElement('li');
-      li.append(TV.ai.avecLiens(t).frag);            // un timecode cite par le public reste un lien
+      li.append(liens(t));            // un timecode cite par le public reste un lien
       ul.append(li);
     }
     sec.append(ul);
@@ -523,10 +663,10 @@
    * Avant le resume il dit « Resumer 100 commentaires » ; une fois le resume
    * fait, « Demander plus d'infos » : il ouvre le champ de question.
    */
-  function buildGroupe() {
+  function buildGroupe(rangee = false) {
     const groupe = document.createElement('span');
     groupe.id = GROUPE_ID;
-    groupe.className = 'yttools-cm-groupe';
+    groupe.className = 'yttools-cm-groupe' + (rangee ? ' is-rangee' : '');
 
     const btn = document.createElement('button');
     btn.id = BTN_ID;
@@ -555,11 +695,26 @@
   }
 
   function placeButton() {
-    const h = enTete();
-    if (!h) return;
+    const z = zone();
+    if (!z) return;
+    if (z.panneau) {
+      // Panneau d'un Short : une ligne a lui, juste sous la barre de titre (et
+      // son trait), avec le libelle complet. La barre de titre (#header) est une
+      // rangee de 480 px deja pleine : titre, nombre, tri, fermer.
+      const barre = z.tete.querySelector(':scope > [id="header"]');
+      if (barre) barre.after(buildGroupe(true));
+      else z.tete.append(buildGroupe(true));
+      return;
+    }
     // A cote de « Trier par », sur la meme ligne que le nombre de commentaires.
-    const zone = h.querySelector('#additional-section') || h.querySelector('#title') || h;
-    zone.append(buildGroupe());
+    const ou = z.tete.querySelector('#additional-section') || z.tete.querySelector('#title') || z.tete;
+    ou.append(buildGroupe());
+  }
+
+  /** Le bouton est-il dans l'en-tete des commentaires affiches (et du bon format) ? */
+  function boutonEnPlace(groupe) {
+    const z = zone();
+    return !!z && z.tete.contains(groupe) && groupe.classList.contains('is-rangee') === z.panneau;
   }
 
   function refreshButton(groupe) {
@@ -577,7 +732,7 @@
       : `Résumer ${quantite} commentaires`;
     const label = btn.querySelector('.yttools-ai-label');
     if (label.textContent !== voulu) label.textContent = voulu;
-    const titre = resume ? 'Poser une question à Gemini sur ces commentaires' : 'Résumer les commentaires avec Gemini';
+    const titre = resume ? 'Poser une question à Gemini sur ces commentaires' : `Résumer ${quantite} commentaires avec Gemini`;
     if (btn.title !== titre) { btn.title = titre; btn.setAttribute('aria-label', titre); }
     if (btn.dataset.state !== (enCours ? 'loading' : 'idle')) btn.dataset.state = enCours ? 'loading' : 'idle';
     btn.disabled = enCours;
@@ -719,7 +874,7 @@
       sous.textContent = '';
       if (!d) return;
       if (d.status === 'collect') {
-        attente(body, `Chargement des commentaires… ${d.n || 0} / ${d.cible}. La page défile un instant puis revient à sa place.`);
+        attente(body, `Chargement des commentaires… ${d.n || 0} / ${d.cible}. ${d.panneau ? 'La liste' : 'La page'} défile un instant puis revient à sa place.`);
       } else if (d.status === 'loading') {
         attente(body, `Gemini lit ${d.n} commentaires… une petite fenêtre s’est ouverte, elle se refermera toute seule.`);
       } else if (d.status === 'error') {
@@ -768,11 +923,22 @@
     }) || null;
   }
 
-  /** Amene le commentaire a l'ecran et le souligne un instant. */
+  /**
+   * Amene le commentaire a l'ecran et le souligne un instant. Dans un panneau,
+   * seule sa liste defile (voir charger()).
+   */
   function allerAuCommentaire(pseudo) {
     const fil = filDe(pseudo);
     if (!fil) return false;
-    fil.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const defile = defileur(zone());
+    if (defile) {
+      const r = fil.getBoundingClientRect();
+      const rd = defile.getBoundingClientRect();
+      const top = defile.scrollTop + (r.top - rd.top) - Math.max(0, (defile.clientHeight - r.height) / 2);
+      if (defile.scrollTo) defile.scrollTo({ top, behavior: 'smooth' }); else defile.scrollTop = top;
+    } else {
+      fil.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
     fil.classList.add('yttools-cm-vise');
     setTimeout(() => fil.classList.remove('yttools-cm-vise'), 2500);
     return true;
@@ -797,11 +963,11 @@
     const frag = document.createDocumentFragment();
     let pos = 0;
     for (const m of texte.matchAll(PSEUDO)) {
-      if (m.index > pos) frag.append(TV.ai.avecLiens(texte.slice(pos, m.index)).frag);
+      if (m.index > pos) frag.append(liens(texte.slice(pos, m.index)));
       frag.append(lienPseudo(m[0]));
       pos = m.index + m[0].length;
     }
-    if (pos < texte.length) frag.append(TV.ai.avecLiens(texte.slice(pos)).frag);
+    if (pos < texte.length) frag.append(liens(texte.slice(pos)));
     return frag;
   }
 
@@ -868,7 +1034,7 @@
     const dit = document.createElement('p');
     dit.className = 'yttools-cm-com-texte';
     const affiche = fidele ? (mots || (com && com.texte) || '') : com.texte;
-    dit.append(TV.ai.avecLiens(affiche.length > 400 ? affiche.slice(0, 400) + '…' : affiche).frag);
+    dit.append(liens(affiche.length > 400 ? affiche.slice(0, 400) + '…' : affiche));
     corps.append(tete, dit);
     carte.append(av, corps);
     return carte;
@@ -1029,10 +1195,25 @@
   /* ----------------------------------------------------------------- panneau */
 
   function placeCard() {
-    const h = enTete();
-    if (!h) return;
+    const z = zone();
+    if (!z) return;
+    const card = TV.ai.buildCard({ id: CARD_ID, titre: 'Résumé des commentaires', onClose: fermer });
+    if (z.panneau) {
+      // Panneau d'un Short : en tete de sa liste, qui defile avec les
+      // commentaires (l'en-tete de ytd-comments y est en bas, c'est le champ
+      // « Ajouter un commentaire »).
+      card.classList.add('is-panneau');
+      z.liste.prepend(card);
+      return;
+    }
     // Juste sous l'en-tete, au-dessus de la liste : la ou l'on vient de cliquer.
-    h.after(TV.ai.buildCard({ id: CARD_ID, titre: 'Résumé des commentaires', onClose: fermer }));
+    z.tete.after(card);
+  }
+
+  /** Le panneau est-il avec les commentaires affiches ? */
+  function carteEnPlace(card) {
+    const z = zone();
+    return !!z && (z.panneau ? card.parentElement === z.liste : z.racine.contains(card));
   }
 
   function refreshCard(el) {
@@ -1044,7 +1225,7 @@
     const groupe = document.getElementById(GROUPE_ID);
     if (groupe) refreshButton(groupe);
     let card = document.getElementById(CARD_ID);
-    if (etat && etat.id === videoId() && !card && enTete()) { placeCard(); card = document.getElementById(CARD_ID); }
+    if (etat && etat.id === idCommentaires() && !card && zone()) { placeCard(); card = document.getElementById(CARD_ID); }
     if (card) refreshCard(card);
   }
 
@@ -1155,13 +1336,15 @@
   }
 
   async function lancer(forcer = false) {
-    const id = videoId();
+    const id = idCommentaires();
+    const z = zone();
+    if (!id || !z) return;
     const connu = cache.get(id);
     if (!forcer && connu && connu.status === 'ok') { etat = connu; rafraichir(); return; }
     if (occupe(connu)) { etat = connu; rafraichir(); return; }
 
     const cible = quantite;
-    const d = { id, status: 'collect', n: fils().length, cible, qr: [] };
+    const d = { id, status: 'collect', n: fils(z).length, cible, panneau: z.panneau, qr: [] };
     cache.set(id, d);
     etat = d;
     collecte = d;
@@ -1169,7 +1352,7 @@
     try {
       // Le voile ne vient que s'il faut vraiment faire defiler la page.
       await charger(cible, (n) => { d.n = n; rafraichir(); majVoile(d); },
-        () => !d.annule && etat === d && videoId() === id, () => montrerVoile(d));
+        () => !d.annule && etat === d && idCommentaires() === id && z.coms.isConnected, () => montrerVoile(d), z);
     } finally {
       if (collecte === d) collecte = null;
       retirerVoile();
@@ -1177,21 +1360,22 @@
 
     // Annule, panneau ferme ou autre video pendant le chargement : on abandonne
     // (les commentaires a l'ecran ne seraient plus ceux de cette video).
-    if (d.annule || etat !== d || videoId() !== id) {
+    if (d.annule || etat !== d || idCommentaires() !== id || !z.coms.isConnected) {
       if (cache.get(id) === d) cache.delete(id);
       if (d.annule && etat === d) fermer(); else rafraichir();
       return;
     }
 
-    const coms = lireCommentaires(tailleMax(cible)).slice(0, cible);
+    const coms = lireCommentaires(tailleMax(cible), z).slice(0, cible);
     if (!coms.length) {
-      Object.assign(d, { status: 'error', error: 'Aucun commentaire à résumer sur cette vidéo.' });
+      const ici = { video: 'cette vidéo', short: 'ce Short', post: 'ce post' }[genre()] || 'cette vidéo';
+      Object.assign(d, { status: 'error', error: `Aucun commentaire à résumer sur ${ici}.` });
       cache.delete(id);
       rafraichir();
       return;
     }
 
-    Object.assign(d, { status: 'loading', n: coms.length, coms, total: totalAnnonce(), ...infosVideo() });
+    Object.assign(d, { status: 'loading', n: coms.length, coms, total: totalAnnonce(z), ...infosVideo() });
     rafraichir();
     const rep = await TV.ai.ask(prompt(coms, d.total, d));
     // Panneau ferme entre-temps : le resume est garde quand meme, et le bouton
@@ -1210,21 +1394,24 @@
 
   TV.keepMounted({
     id: GROUPE_ID,
-    wanted: () => isWatchPage() && !!enTete(),
+    wanted: () => !!zone(),
     place: placeButton,
-    refresh: refreshButton
+    refresh: refreshButton,
+    enPlace: boutonEnPlace
   });
 
   TV.keepMounted({
     id: CARD_ID,
-    wanted: () => isWatchPage() && !!etat && etat.id === videoId() && !!enTete(),
+    wanted: () => !!etat && etat.id === idCommentaires() && !!zone(),
     place: placeCard,
-    refresh: refreshCard
+    refresh: refreshCard,
+    enPlace: carteEnPlace
   });
 
   // Exposes pour les tests uniquement.
   window.__yttoolsComments = {
     lireCommentaires, prompt, promptQuestion, charger, complet, suiteActive, lancer, demander, totalAnnonce, suiteDeLaListe,
-    structurerAvis, rendreAvis, choisirQuantite, dossier, QUANTITES, rendreReponse, annulerCollecte
+    structurerAvis, rendreAvis, choisirQuantite, dossier, QUANTITES, rendreReponse, annulerCollecte,
+    zone, idCommentaires, genre, infosVideo, allerAuCommentaire
   };
 })();

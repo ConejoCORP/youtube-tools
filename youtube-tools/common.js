@@ -444,9 +444,12 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) relance(0); });
     settings.onChange(() => relance(0));
 
+    // Filet de securite : un changement d'attribut seul (panneau d'un Short
+    // ferme, visibility HIDDEN) ne declenche pas l'observateur ci-dessous.
     settings.ready.then(() => setInterval(() => {
-      if (document.hidden || !wanted()) return;
+      if (document.hidden) return;
       const el = vivant();
+      if (!wanted()) { if (el) el.remove(); return; }
       if (!el || !bienPose(el)) tick();
     }, 1500));
 

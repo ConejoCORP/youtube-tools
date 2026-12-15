@@ -14,13 +14,17 @@ const path = require('path');
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function lancer({ ext, taille = '1500,950', fenetre = false } = {}) {
+async function lancer({ ext, taille = '1500,950', fenetre = false, args = [] } = {}) {
   const profil = fs.mkdtempSync(path.join(os.tmpdir(), 'yttools-e2e-'));
   const proc = spawn(CHROME, [
     ...(fenetre ? [] : ['--headless=new']),
     '--remote-debugging-pipe', '--enable-unsafe-extension-debugging',
     `--user-data-dir=${profil}`, '--no-first-run', '--no-default-browser-check',
-    '--mute-audio', `--window-size=${taille}`, '--lang=fr', 'about:blank'
+    '--mute-audio', `--window-size=${taille}`, '--lang=fr',
+    // Fenetre visible : Windows cesse de dessiner une fenetre recouverte
+    // (images et icones jamais chargees). On la garde active.
+    ...(fenetre ? ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion'] : []),
+    ...args, 'about:blank'
   ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 
   const ecrire = proc.stdio[3];
