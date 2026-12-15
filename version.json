@@ -1,6 +1,6 @@
 {
-  "version": "3.19.4",
-  "ref": "05c793df532ee8b5b0445b87cb459389638ba0ad",
+  "version": "3.20.0",
+  "ref": "191786026e54ff5855b442a3f8f85bbb90041ebe",
   "files": [
     "background.js",
     "capture.css",
@@ -46,6 +46,6 @@
     "videos.css",
     "videos.js"
   ],
-  "notes": "Résumé des commentaires : plus d'attente sur les petites vidéos. Quand tous les commentaires sont déjà là, ils partent tout de suite à Gemini, sans flouter la page.",
+  "notes": "Résumé des commentaires sous les Shorts (dans le panneau, sans changer de Short) et sous les posts de chaîne. Tri des playlists : plus récentes, plus anciennes, plus vues, moins vues, plus longues, plus courtes, titre, chaîne. Le tri lit ce que la page affiche, sans requête de l'extension ; seul l'affichage change.",
   "download": "https://github.com/ConejoCORP/youtube-tools/releases/latest"
 }
